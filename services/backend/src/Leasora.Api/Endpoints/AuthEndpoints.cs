@@ -29,6 +29,10 @@ public static class AuthEndpoints
         authGroup.MapPost(
             "/customers/login",
             LoginCustomerAsync);
+        authGroup.MapGet(
+"/customers/me",
+GetCustomerProfileAsync)
+.RequireAuthorization();
         return endpoints;
     }
 
@@ -180,6 +184,27 @@ public static class AuthEndpoints
                 user.Email,
                 roles
             }
+        });
+    }
+    private static async Task<IResult> GetCustomerProfileAsync(
+    ClaimsPrincipal principal,
+    UserManager<ApplicationUser> userManager)
+    {
+        var user = await userManager.GetUserAsync(principal);
+
+        if (user is null)
+        {
+            return Results.NotFound();
+        }
+
+        var roles = await userManager.GetRolesAsync(user);
+
+        return Results.Ok(new
+        {
+            user.Id,
+            user.FullName,
+            user.Email,
+            roles
         });
     }
     // Converts Data Annotation errors into an API-friendly format.
