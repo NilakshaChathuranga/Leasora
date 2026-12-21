@@ -2,6 +2,10 @@ using System.ComponentModel.DataAnnotations;
 using Leasora.Api.Contracts.Auth;
 using Leasora.Api.Models;
 using Microsoft.AspNetCore.Identity;
+using System.IdentityModel.Tokens.Jwt;
+using System.Security.Claims;
+using System.Text;
+using Microsoft.IdentityModel.Tokens;
 
 namespace Leasora.Api.Endpoints;
 
@@ -21,7 +25,10 @@ public static class AuthEndpoints
         authGroup.MapPost(
             "/customers/register",
             RegisterCustomerAsync);
-
+        // Creates the customer login endpoint.
+        authGroup.MapPost(
+            "/customers/login",
+            LoginCustomerAsync);
         return endpoints;
     }
 
@@ -97,9 +104,87 @@ public static class AuthEndpoints
             });
     }
 
+    // Checks the customer's credentials and returns a JWT access token.
+    private static async Task<IResult> LoginCustomerAsync(
+        LoginCustomerRequest request,
+        UserManager<ApplicationUser> userManager,
+        IConfiguration configuration)
+    {
+        // Checks the required email and password fields.
+        var validationErrors = Validate(request);
+
+        if (validationErrors.Count > 0)
+        {
+            return Results.ValidationProblem(validationErrors);
+        }
+
+        // Finds the account using the email address.
+        var email = request.Email.Trim();
+        var user = await userManager.FindByEmailAsync(email);
+
+        // Uses the same response for an unknown email or wrong password.
+        if (user is null ||
+            !await userManager.CheckPasswordAsync(user, request.Password))
+        {
+            return Results.Unauthorized();
+        }
+
+        // Gets the user's roles to include them in the token.
+        var roles = await userManager.GetRolesAsync(user);
+
+        var claims = new List<Claim>
+    {
+        new(JwtRegisteredClaimNames.Sub, user.Id),
+        new(JwtRegisteredClaimNames.Email, user.Email ?? string.Empty),
+        new(ClaimTypes.Name, user.FullName)
+    };
+
+        claims.AddRange(roles.Select(role =>
+            new Claim(ClaimTypes.Role, role)));
+
+        var jwtKey = configuration["Jwt:Key"]
+            ?? throw new InvalidOperationException("JWT key is not configured.");
+
+        var jwtIssuer = configuration["Jwt:Issuer"]
+            ?? throw new InvalidOperationException("JWT issuer is not configured.");
+
+        var jwtAudience = configuration["Jwt:Audience"]
+            ?? throw new InvalidOperationException("JWT audience is not configured.");
+
+        var signingKey = new SymmetricSecurityKey(
+            Encoding.UTF8.GetBytes(jwtKey));
+
+        var credentials = new SigningCredentials(
+            signingKey,
+            SecurityAlgorithms.HmacSha256);
+
+        var expiresAt = DateTime.UtcNow.AddHours(1);
+
+        var token = new JwtSecurityToken(
+            issuer: jwtIssuer,
+            audience: jwtAudience,
+            claims: claims,
+            expires: expiresAt,
+            signingCredentials: credentials);
+
+        var tokenValue = new JwtSecurityTokenHandler().WriteToken(token);
+
+        return Results.Ok(new
+        {
+            accessToken = tokenValue,
+            expiresAt,
+            user = new
+            {
+                user.Id,
+                user.FullName,
+                user.Email,
+                roles
+            }
+        });
+    }
     // Converts Data Annotation errors into an API-friendly format.
-    private static Dictionary<string, string[]> Validate(
-        RegisterCustomerRequest request)
+    private static Dictionary<string, string[]> Validate<T>(T request)
+    where T : class
     {
         var results = new List<ValidationResult>();
 
