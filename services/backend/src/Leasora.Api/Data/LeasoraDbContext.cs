@@ -17,6 +17,7 @@ public class LeasoraDbContext : IdentityDbContext<ApplicationUser>
 
     public DbSet<FinanceOfficerProfile> FinanceOfficerProfiles
         => Set<FinanceOfficerProfile>();
+    public DbSet<Vehicle> Vehicles => Set<Vehicle>();
     // Provides access to the provinces stored in the database.
     public DbSet<Province> Provinces => Set<Province>();
 

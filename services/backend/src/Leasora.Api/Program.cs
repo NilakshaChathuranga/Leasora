@@ -70,7 +70,7 @@ if (app.Environment.IsDevelopment())
 
     // Adds missing provinces and districts.
     await LocationSeeder.SeedAsync(db);
-
+    await VehicleSeeder.SeedAsync(db);
     // Logs completion after location data has been saved.
     app.Logger.LogInformation("Development location seeding completed.");
 
@@ -120,6 +120,7 @@ app.MapGet("/weatherforecast", () =>
 .WithName("GetWeatherForecast");
 // Registers customer registration and other authentication routes.
 app.MapAuthEndpoints();
+app.MapVehicleEndpoints();
 
 app.Run();
 

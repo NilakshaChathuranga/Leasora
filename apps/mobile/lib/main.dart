@@ -1,122 +1,400 @@
-import 'package:flutter/material.dart';
+import 'dart:convert';
+
+import 'package:material_ui/material_ui.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:http/http.dart' as http;
+
+import 'features/shell/presentation/app_shell.dart';
+import 'shared/data/api_config.dart';
 
 void main() {
-  runApp(const MyApp());
+  WidgetsFlutterBinding.ensureInitialized();
+  runApp(const LeasoraApp());
 }
 
-class MyApp extends StatelessWidget {
-  const MyApp({super.key});
+class LeasoraApp extends StatelessWidget {
+  const LeasoraApp({super.key});
 
-  // This widget is the root of your application.
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'Flutter Demo',
+      title: 'Leasora',
       theme: ThemeData(
-        // This is the theme of your application.
-        //
-        // TRY THIS: Try running your application with "flutter run". You'll see
-        // the application has a purple toolbar. Then, without quitting the app,
-        // try changing the seedColor in the colorScheme below to Colors.green
-        // and then invoke "hot reload" (save your changes or press the "hot
-        // reload" button in a Flutter-supported IDE, or press "r" if you used
-        // the command line to start the app).
-        //
-        // Notice that the counter didn't reset back to zero; the application
-        // state is not lost during the reload. To reset the state, use hot
-        // restart instead.
-        //
-        // This works for code too, not just values: Most code changes can be
-        // tested with just a hot reload.
-        colorScheme: .fromSeed(seedColor: Colors.deepPurple),
+        colorScheme: ColorScheme.fromSeed(seedColor: Colors.indigo),
+        useMaterial3: true,
       ),
-      home: const MyHomePage(title: 'Flutter Demo Home Page'),
+      home: const AuthScreen(),
     );
   }
 }
 
-class MyHomePage extends StatefulWidget {
-  const MyHomePage({super.key, required this.title});
-
-  // This widget is the home page of your application. It is stateful, meaning
-  // that it has a State object (defined below) that contains fields that affect
-  // how it looks.
-
-  // This class is the configuration for the state. It holds the values (in this
-  // case the title) provided by the parent (in this case the App widget) and
-  // used by the build method of the State. Fields in a Widget subclass are
-  // always marked "final".
-
-  final String title;
+class AuthScreen extends StatefulWidget {
+  const AuthScreen({super.key});
 
   @override
-  State<MyHomePage> createState() => _MyHomePageState();
+  State<AuthScreen> createState() => _AuthScreenState();
 }
 
-class _MyHomePageState extends State<MyHomePage> {
-  int _counter = 0;
+class _AuthScreenState extends State<AuthScreen> {
+  final _api = AuthApi();
+  final _formKey = GlobalKey<FormState>();
+  final _nameController = TextEditingController();
+  final _emailController = TextEditingController();
+  final _passwordController = TextEditingController();
+  final _confirmPasswordController = TextEditingController();
 
-  void _incrementCounter() {
+  Map<String, dynamic>? _user;
+  bool _loading = true;
+  bool _registering = false;
+  bool _submitting = false;
+  String? _error;
+  String? _notice;
+
+  @override
+  void initState() {
+    super.initState();
+    _restoreSession();
+  }
+
+  @override
+  void dispose() {
+    _nameController.dispose();
+    _emailController.dispose();
+    _passwordController.dispose();
+    _confirmPasswordController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _restoreSession() async {
+    try {
+      final user = await _api.getProfile();
+      if (mounted) {
+        setState(() {
+          _user = user;
+          _loading = false;
+        });
+      }
+    } catch (error) {
+      if (mounted) {
+        setState(() {
+          _error = _errorText(error);
+          _loading = false;
+        });
+      }
+    }
+  }
+
+  Future<void> _submit() async {
+    if (!_formKey.currentState!.validate()) return;
+
     setState(() {
-      // This call to setState tells the Flutter framework that something has
-      // changed in this State, which causes it to rerun the build method below
-      // so that the display can reflect the updated values. If we changed
-      // _counter without calling setState(), then the build method would not be
-      // called again, and so nothing would appear to happen.
-      _counter++;
+      _submitting = true;
+      _error = null;
+      _notice = null;
     });
+
+    try {
+      if (_registering) {
+        await _api.register(
+          fullName: _nameController.text.trim(),
+          email: _emailController.text.trim(),
+          password: _passwordController.text,
+          confirmPassword: _confirmPasswordController.text,
+        );
+
+        setState(() {
+          _registering = false;
+          _notice = 'Account created. Sign in with your email and password.';
+          _nameController.clear();
+          _confirmPasswordController.clear();
+        });
+      } else {
+        final user = await _api.login(
+          email: _emailController.text.trim(),
+          password: _passwordController.text,
+        );
+
+        setState(() {
+          _user = user;
+        });
+      }
+    } catch (error) {
+      setState(() {
+        _error = _errorText(error);
+      });
+    } finally {
+      if (mounted) {
+        setState(() {
+          _submitting = false;
+        });
+      }
+    }
+  }
+
+  Future<void> _logout() async {
+    await _api.logout();
+    if (mounted) {
+      setState(() {
+        _user = null;
+        _passwordController.clear();
+        _notice = 'You have signed out.';
+        _error = null;
+      });
+    }
+  }
+
+  String _errorText(Object error) {
+    return error.toString().replaceFirst('Exception: ', '');
   }
 
   @override
   Widget build(BuildContext context) {
-    // This method is rerun every time setState is called, for instance as done
-    // by the _incrementCounter method above.
-    //
-    // The Flutter framework has been optimized to make rerunning build methods
-    // fast, so that you can just rebuild anything that needs updating rather
-    // than having to individually change instances of widgets.
+    if (_loading) {
+      return const Scaffold(body: Center(child: CircularProgressIndicator()));
+    }
+
+    if (_user != null) {
+      return AppShell(user: _user!, onSignOut: _logout);
+    }
+
     return Scaffold(
-      appBar: AppBar(
-        // TRY THIS: Try changing the color here to a specific color (to
-        // Colors.amber, perhaps?) and trigger a hot reload to see the AppBar
-        // change color while the other colors stay the same.
-        backgroundColor: Theme.of(context).colorScheme.inversePrimary,
-        // Here we take the value from the MyHomePage object that was created by
-        // the App.build method, and use it to set our appbar title.
-        title: Text(widget.title),
-      ),
+      appBar: AppBar(title: const Text('Leasora')),
       body: Center(
-        // Center is a layout widget. It takes a single child and positions it
-        // in the middle of the parent.
-        child: Column(
-          // Column is also a layout widget. It takes a list of children and
-          // arranges them vertically. By default, it sizes itself to fit its
-          // children horizontally, and tries to be as tall as its parent.
-          //
-          // Column has various properties to control how it sizes itself and
-          // how it positions its children. Here we use mainAxisAlignment to
-          // center the children vertically; the main axis here is the vertical
-          // axis because Columns are vertical (the cross axis would be
-          // horizontal).
-          //
-          // TRY THIS: Invoke "debug painting" (choose the "Toggle Debug Paint"
-          // action in the IDE, or press "p" in the console), to see the
-          // wireframe for each widget.
-          mainAxisAlignment: .center,
-          children: [
-            const Text('You have pushed the button this many times:'),
-            Text(
-              '$_counter',
-              style: Theme.of(context).textTheme.headlineMedium,
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(24),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 440),
+            child: Form(
+              key: _formKey,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    _registering ? 'Create your account' : 'Welcome back',
+                    style: Theme.of(context).textTheme.headlineMedium,
+                    textAlign: TextAlign.center,
+                  ),
+                  const SizedBox(height: 24),
+                  if (_registering) ...[
+                    _textField(
+                      controller: _nameController,
+                      label: 'Full name',
+                      validator: (value) =>
+                          value == null || value.trim().isEmpty
+                          ? 'Enter your full name'
+                          : null,
+                    ),
+                    const SizedBox(height: 16),
+                  ],
+                  _textField(
+                    controller: _emailController,
+                    label: 'Email',
+                    keyboardType: TextInputType.emailAddress,
+                    validator: (value) {
+                      if (value == null || value.trim().isEmpty) {
+                        return 'Enter your email';
+                      }
+                      if (!value.contains('@')) return 'Enter a valid email';
+                      return null;
+                    },
+                  ),
+                  const SizedBox(height: 16),
+                  _textField(
+                    controller: _passwordController,
+                    label: 'Password',
+                    obscureText: true,
+                    validator: (value) {
+                      if (value == null || value.isEmpty) {
+                        return 'Enter your password';
+                      }
+                      if (_registering && value.length < 8) {
+                        return 'Use at least 8 characters';
+                      }
+                      return null;
+                    },
+                  ),
+                  if (_registering) ...[
+                    const SizedBox(height: 16),
+                    _textField(
+                      controller: _confirmPasswordController,
+                      label: 'Confirm password',
+                      obscureText: true,
+                      validator: (value) => value != _passwordController.text
+                          ? 'Passwords do not match'
+                          : null,
+                    ),
+                  ],
+                  if (_error != null) ...[
+                    const SizedBox(height: 16),
+                    Text(
+                      _error!,
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.error,
+                      ),
+                    ),
+                  ],
+                  if (_notice != null) ...[
+                    const SizedBox(height: 16),
+                    Text(
+                      _notice!,
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.primary,
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 24),
+                  FilledButton(
+                    onPressed: _submitting ? null : _submit,
+                    child: _submitting
+                        ? const SizedBox(
+                            width: 20,
+                            height: 20,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : Text(_registering ? 'Create account' : 'Sign in'),
+                  ),
+                  TextButton(
+                    onPressed: _submitting
+                        ? null
+                        : () {
+                            setState(() {
+                              _registering = !_registering;
+                              _error = null;
+                              _notice = null;
+                            });
+                          },
+                    child: Text(
+                      _registering
+                          ? 'Already have an account? Sign in'
+                          : 'New to Leasora? Create an account',
+                    ),
+                  ),
+                ],
+              ),
             ),
-          ],
+          ),
         ),
       ),
-      floatingActionButton: FloatingActionButton(
-        onPressed: _incrementCounter,
-        tooltip: 'Increment',
-        child: const Icon(Icons.add),
+    );
+  }
+
+  Widget _textField({
+    required TextEditingController controller,
+    required String label,
+    required String? Function(String?) validator,
+    bool obscureText = false,
+    TextInputType? keyboardType,
+  }) {
+    return TextFormField(
+      controller: controller,
+      obscureText: obscureText,
+      keyboardType: keyboardType,
+      validator: validator,
+      decoration: InputDecoration(
+        labelText: label,
+        border: const OutlineInputBorder(),
       ),
     );
+  }
+}
+
+class AuthApi {
+  static const _storage = FlutterSecureStorage();
+  static const _tokenKey = 'customer_access_token';
+
+  Future<void> register({
+    required String fullName,
+    required String email,
+    required String password,
+    required String confirmPassword,
+  }) async {
+    final response = await http.post(
+      Uri.parse('${ApiConfig.baseUrl}/api/auth/customers/register'),
+      headers: {'Content-Type': 'application/json'},
+      body: jsonEncode({
+        'fullName': fullName,
+        'email': email,
+        'password': password,
+        'confirmPassword': confirmPassword,
+      }),
+    );
+
+    if (response.statusCode != 201) {
+      throw Exception(_responseError(response));
+    }
+  }
+
+  Future<Map<String, dynamic>> login({
+    required String email,
+    required String password,
+  }) async {
+    final response = await http.post(
+      Uri.parse('${ApiConfig.baseUrl}/api/auth/customers/login'),
+      headers: {'Content-Type': 'application/json'},
+      body: jsonEncode({'email': email, 'password': password}),
+    );
+
+    if (response.statusCode != 200) {
+      throw Exception(_responseError(response));
+    }
+
+    final body = jsonDecode(response.body) as Map<String, dynamic>;
+    final token = body['accessToken'];
+
+    if (token is! String || token.isEmpty) {
+      throw Exception('The server did not return an access token.');
+    }
+
+    await _storage.write(key: _tokenKey, value: token);
+    return await getProfile() ??
+        (throw Exception('Could not load the customer profile.'));
+  }
+
+  Future<Map<String, dynamic>?> getProfile() async {
+    final token = await _storage.read(key: _tokenKey);
+    if (token == null) return null;
+
+    final response = await http.get(
+      Uri.parse('${ApiConfig.baseUrl}/api/auth/customers/me'),
+      headers: {'Authorization': 'Bearer $token'},
+    );
+
+    if (response.statusCode == 401) {
+      await _storage.delete(key: _tokenKey);
+      return null;
+    }
+
+    if (response.statusCode != 200) {
+      throw Exception(_responseError(response));
+    }
+
+    return jsonDecode(response.body) as Map<String, dynamic>;
+  }
+
+  Future<void> logout() async {
+    await _storage.delete(key: _tokenKey);
+  }
+
+  String _responseError(http.Response response) {
+    try {
+      final body = jsonDecode(response.body);
+      if (body is Map<String, dynamic>) {
+        if (body['message'] is String) return body['message'] as String;
+
+        final errors = body['errors'];
+        if (errors is Map) {
+          final messages = errors.values
+              .expand((value) => value is List ? value : [value])
+              .join('\n');
+          if (messages.isNotEmpty) return messages;
+        }
+
+        if (body['title'] is String) return body['title'] as String;
+      }
+    } catch (_) {
+      return 'Request failed with status ${response.statusCode}.';
+    }
+
+    return 'Request failed with status ${response.statusCode}.';
   }
 }
