@@ -120,6 +120,7 @@ app.MapGet("/weatherforecast", () =>
 .WithName("GetWeatherForecast");
 // Registers customer registration and other authentication routes.
 app.MapAuthEndpoints();
+app.MapVehicleEndpoints();
 
 app.Run();
 
