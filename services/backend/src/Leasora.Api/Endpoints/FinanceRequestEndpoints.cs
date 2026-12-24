@@ -4,6 +4,7 @@ using System.Security.Claims;
 using Leasora.Api.Contracts.Finance;
 using Leasora.Api.Data;
 using Leasora.Api.Models;
+using Microsoft.EntityFrameworkCore;
 
 namespace Leasora.Api.Endpoints;
 
@@ -18,7 +19,12 @@ public static class FinanceRequestEndpoints
             .RequireAuthorization(policy =>
                 policy.RequireRole(ApplicationRoles.Customer))
             .WithTags("Finance Requests");
-
+        endpoints.MapGet(
+            "/api/finance-requests",
+            GetMineAsync)
+            .RequireAuthorization(policy =>
+                policy.RequireRole(ApplicationRoles.Customer))
+            .WithTags("Finance Requests");
         return endpoints;
     }
 
@@ -70,5 +76,34 @@ public static class FinanceRequestEndpoints
             financeRequest.Status,
             financeRequest.CreatedAtUtc
         });
+    }
+    private static async Task<IResult> GetMineAsync(
+    ClaimsPrincipal user,
+    LeasoraDbContext db,
+    CancellationToken cancellationToken)
+    {
+        var customerId =
+            user.FindFirstValue(ClaimTypes.NameIdentifier)
+            ?? user.FindFirstValue(JwtRegisteredClaimNames.Sub);
+
+        if (string.IsNullOrWhiteSpace(customerId))
+            return Results.Unauthorized();
+
+        var requests = await db.FinanceRequests
+            .Where(request => request.CustomerId == customerId)
+            .OrderByDescending(request => request.CreatedAtUtc)
+            .Select(request => new
+            {
+                request.Id,
+                request.FinanceNeed,
+                request.Location,
+                request.AmountLkr,
+                request.MonthlyPaymentLkr,
+                request.Status,
+                request.CreatedAtUtc
+            })
+            .ToListAsync(cancellationToken);
+
+        return Results.Ok(requests);
     }
 }
