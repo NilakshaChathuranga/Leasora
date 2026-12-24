@@ -189,6 +189,47 @@ namespace Leasora.Api.Data.Migrations
                     b.ToTable("FinanceOfficerProfiles");
                 });
 
+            modelBuilder.Entity("Leasora.Api.Models.FinanceRequest", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal>("AmountLkr")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("CustomerId")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("FinanceNeed")
+                        .IsRequired()
+                        .HasMaxLength(160)
+                        .HasColumnType("character varying(160)");
+
+                    b.Property<string>("Location")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<decimal>("MonthlyPaymentLkr")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CustomerId");
+
+                    b.ToTable("FinanceRequests");
+                });
+
             modelBuilder.Entity("Leasora.Api.Models.OfficerServiceDistrict", b =>
                 {
                     b.Property<string>("OfficerUserId")
@@ -431,6 +472,15 @@ namespace Leasora.Api.Data.Migrations
                     b.Navigation("ReviewedByUser");
 
                     b.Navigation("User");
+                });
+
+            modelBuilder.Entity("Leasora.Api.Models.FinanceRequest", b =>
+                {
+                    b.HasOne("Leasora.Api.Models.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("CustomerId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("Leasora.Api.Models.OfficerServiceDistrict", b =>

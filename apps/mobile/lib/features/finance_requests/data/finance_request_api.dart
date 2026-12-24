@@ -1,0 +1,50 @@
+import 'dart:convert';
+
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:http/http.dart' as http;
+
+import '../../../shared/data/api_config.dart';
+
+class FinanceRequestApi {
+  const FinanceRequestApi();
+
+  static const _storage = FlutterSecureStorage();
+
+  Future<String> submit({
+    required String financeNeed,
+    required String location,
+    required double amountLkr,
+    required double monthlyPaymentLkr,
+  }) async {
+    final token = await _storage.read(key: 'customer_access_token');
+
+    if (token == null || token.isEmpty) {
+      throw Exception('Please sign in again.');
+    }
+
+    final response = await http.post(
+      Uri.parse('${ApiConfig.baseUrl}/api/finance-requests'),
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': 'Bearer $token',
+      },
+      body: jsonEncode({
+        'financeNeed': financeNeed,
+        'location': location,
+        'amountLkr': amountLkr,
+        'monthlyPaymentLkr': monthlyPaymentLkr,
+      }),
+    );
+
+    if (response.statusCode == 401) {
+      throw Exception('Please sign in again.');
+    }
+
+    if (response.statusCode != 200) {
+      throw Exception('Could not submit the request.');
+    }
+
+    final data = jsonDecode(response.body) as Map<String, dynamic>;
+    return data['id'] as String;
+  }
+}
