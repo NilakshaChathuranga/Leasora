@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../data/finance_request_api.dart';
+import 'finance_request_history_screen.dart';
 
 class FinanceRequestForm extends StatefulWidget {
   const FinanceRequestForm({super.key, this.initialNeed});
@@ -41,6 +42,17 @@ class _FinanceRequestFormState extends State<FinanceRequestForm> {
       child: ListView(
         padding: const EdgeInsets.all(20),
         children: [
+          TextButton.icon(
+            onPressed: () {
+              Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => const FinanceRequestHistoryScreen(),
+                ),
+              );
+            },
+            icon: const Icon(Icons.history),
+            label: const Text('My finance requests'),
+          ),
           Text(
             'Request finance',
             style: Theme.of(context).textTheme.headlineMedium,
@@ -143,11 +155,17 @@ class _RequestReviewScreenState extends State<RequestReviewScreen> {
     if (_submitting) return;
     final amount = double.tryParse(widget.amount);
     final monthly = double.tryParse(widget.monthlyPayment);
-    if (amount == null || monthly == null ||
-        !amount.isFinite || !monthly.isFinite ||
-        amount < 0.01 || monthly < 0.01 ||
-        amount > 1000000000 || monthly > 1000000000) {
-      setState(() => _error = 'Enter valid amounts between 0.01 and 1,000,000,000.');
+    if (amount == null ||
+        monthly == null ||
+        !amount.isFinite ||
+        !monthly.isFinite ||
+        amount < 0.01 ||
+        monthly < 0.01 ||
+        amount > 1000000000 ||
+        monthly > 1000000000) {
+      setState(
+        () => _error = 'Enter valid amounts between 0.01 and 1,000,000,000.',
+      );
       return;
     }
 
@@ -194,10 +212,16 @@ class _RequestReviewScreenState extends State<RequestReviewScreen> {
             _detail('Vehicle or finance need', widget.need),
             _detail('Location', widget.location),
             _detail('Finance amount needed', 'LKR ${widget.amount}'),
-            _detail('Preferred monthly payment', 'LKR ${widget.monthlyPayment}'),
+            _detail(
+              'Preferred monthly payment',
+              'LKR ${widget.monthlyPayment}',
+            ),
             if (_error != null) ...[
               const SizedBox(height: 12),
-              Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+              Text(
+                _error!,
+                style: TextStyle(color: Theme.of(context).colorScheme.error),
+              ),
             ],
             const SizedBox(height: 16),
             FilledButton(

@@ -47,4 +47,28 @@ class FinanceRequestApi {
     final data = jsonDecode(response.body) as Map<String, dynamic>;
     return data['id'] as String;
   }
+
+  Future<List<Map<String, dynamic>>> getMine() async {
+    final token = await _storage.read(key: 'customer_access_token');
+
+    if (token == null || token.isEmpty) {
+      throw Exception('Please sign in again.');
+    }
+
+    final response = await http.get(
+      Uri.parse('${ApiConfig.baseUrl}/api/finance-requests'),
+      headers: {'Authorization': 'Bearer $token'},
+    );
+
+    if (response.statusCode == 401) {
+      throw Exception('Please sign in again.');
+    }
+
+    if (response.statusCode != 200) {
+      throw Exception('Could not load finance requests.');
+    }
+
+    final data = jsonDecode(response.body) as List<dynamic>;
+    return data.cast<Map<String, dynamic>>();
+  }
 }
