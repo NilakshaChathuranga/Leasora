@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../data/finance_request_api.dart';
+
 class FinanceRequestForm extends StatefulWidget {
   const FinanceRequestForm({super.key, this.initialNeed});
 
@@ -10,6 +12,7 @@ class FinanceRequestForm extends StatefulWidget {
 }
 
 class _FinanceRequestFormState extends State<FinanceRequestForm> {
+  final _api = const FinanceRequestApi();
   final _formKey = GlobalKey<FormState>();
   final _need = TextEditingController();
   final _location = TextEditingController();
@@ -60,18 +63,27 @@ class _FinanceRequestFormState extends State<FinanceRequestForm> {
           _field(_monthly, 'Preferred monthly payment (LKR)', numeric: true),
           const SizedBox(height: 8),
           FilledButton(
-            onPressed: () {
+            onPressed: () async {
               if (!_formKey.currentState!.validate()) return;
 
-              Navigator.of(context).push(
-                MaterialPageRoute<void>(
+              final submitted = await Navigator.of(context).push<bool>(
+                MaterialPageRoute<bool>(
                   builder: (_) => RequestReviewScreen(
+                    api: _api,
                     need: _need.text.trim(),
                     location: _location.text.trim(),
                     amount: _amount.text.trim(),
                     monthlyPayment: _monthly.text.trim(),
                   ),
                 ),
+              );
+              if (!context.mounted || submitted != true) return;
+              _need.clear();
+              _location.clear();
+              _amount.clear();
+              _monthly.clear();
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(content: Text('Finance request submitted.')),
               );
             },
             child: const Text('Review request'),
@@ -103,59 +115,106 @@ class _FinanceRequestFormState extends State<FinanceRequestForm> {
   }
 }
 
-class RequestReviewScreen extends StatelessWidget {
+class RequestReviewScreen extends StatefulWidget {
   const RequestReviewScreen({
     super.key,
+    required this.api,
     required this.need,
     required this.location,
     required this.amount,
     required this.monthlyPayment,
   });
 
+  final FinanceRequestApi api;
   final String need;
   final String location;
   final String amount;
   final String monthlyPayment;
 
   @override
+  State<RequestReviewScreen> createState() => _RequestReviewScreenState();
+}
+
+class _RequestReviewScreenState extends State<RequestReviewScreen> {
+  bool _submitting = false;
+  String? _error;
+
+  Future<void> _submit() async {
+    if (_submitting) return;
+    final amount = double.tryParse(widget.amount);
+    final monthly = double.tryParse(widget.monthlyPayment);
+    if (amount == null || monthly == null ||
+        !amount.isFinite || !monthly.isFinite ||
+        amount < 0.01 || monthly < 0.01 ||
+        amount > 1000000000 || monthly > 1000000000) {
+      setState(() => _error = 'Enter valid amounts between 0.01 and 1,000,000,000.');
+      return;
+    }
+
+    setState(() {
+      _submitting = true;
+      _error = null;
+    });
+    try {
+      await widget.api.submit(
+        financeNeed: widget.need,
+        location: widget.location,
+        amountLkr: amount,
+        monthlyPaymentLkr: monthly,
+      );
+      if (!mounted) return;
+      Navigator.of(context).pop(true);
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _submitting = false;
+        _error = error.toString().contains('Please sign in again.')
+            ? 'Please sign in again.'
+            : 'Could not submit the request. Please try again.';
+      });
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: const Text('Review request')),
-      body: ListView(
-        padding: const EdgeInsets.all(20),
-        children: [
-          Text(
-            'Check your details',
-            style: Theme.of(context).textTheme.headlineMedium,
-          ),
-          const SizedBox(height: 8),
-          const Text('Make sure everything looks right before continuing.'),
-          const SizedBox(height: 20),
-          _detail(context, 'Vehicle or finance need', need),
-          _detail(context, 'Location', location),
-          _detail(context, 'Finance amount needed', 'LKR $amount'),
-          _detail(context, 'Preferred monthly payment', 'LKR $monthlyPayment'),
-          const SizedBox(height: 16),
-          FilledButton(
-            onPressed: () {
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(
-                  content: Text('Request submission will be connected next.'),
-                ),
-              );
-            },
-            child: const Text('Submit request'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(),
-            child: const Text('Go back and edit'),
-          ),
-        ],
+    return PopScope(
+      canPop: !_submitting,
+      child: Scaffold(
+        appBar: AppBar(title: const Text('Review request')),
+        body: ListView(
+          padding: const EdgeInsets.all(20),
+          children: [
+            Text(
+              'Check your details',
+              style: Theme.of(context).textTheme.headlineMedium,
+            ),
+            const SizedBox(height: 8),
+            const Text('Make sure everything looks right before continuing.'),
+            const SizedBox(height: 20),
+            _detail('Vehicle or finance need', widget.need),
+            _detail('Location', widget.location),
+            _detail('Finance amount needed', 'LKR ${widget.amount}'),
+            _detail('Preferred monthly payment', 'LKR ${widget.monthlyPayment}'),
+            if (_error != null) ...[
+              const SizedBox(height: 12),
+              Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+            ],
+            const SizedBox(height: 16),
+            FilledButton(
+              onPressed: _submitting ? null : _submit,
+              child: Text(_submitting ? 'Submitting...' : 'Submit request'),
+            ),
+            TextButton(
+              onPressed: _submitting ? null : () => Navigator.of(context).pop(),
+              child: const Text('Go back and edit'),
+            ),
+          ],
+        ),
       ),
     );
   }
 
-  Widget _detail(BuildContext context, String label, String value) {
+  Widget _detail(String label, String value) {
     return Card(
       child: ListTile(title: Text(label), subtitle: Text(value)),
     );

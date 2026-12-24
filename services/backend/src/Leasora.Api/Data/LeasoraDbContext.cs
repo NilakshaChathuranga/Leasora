@@ -18,6 +18,7 @@ public class LeasoraDbContext : IdentityDbContext<ApplicationUser>
     public DbSet<FinanceOfficerProfile> FinanceOfficerProfiles
         => Set<FinanceOfficerProfile>();
     public DbSet<Vehicle> Vehicles => Set<Vehicle>();
+    public DbSet<FinanceRequest> FinanceRequests => Set<FinanceRequest>();
     // Provides access to the provinces stored in the database.
     public DbSet<Province> Provinces => Set<Province>();
 
@@ -30,6 +31,11 @@ public class LeasoraDbContext : IdentityDbContext<ApplicationUser>
     protected override void OnModelCreating(ModelBuilder builder)
     {
         base.OnModelCreating(builder);
+        builder.Entity<FinanceRequest>()
+    .HasOne<ApplicationUser>()
+    .WithMany()
+    .HasForeignKey(request => request.CustomerId)
+    .OnDelete(DeleteBehavior.Restrict);
 
         builder.Entity<FinanceOfficerProfile>()
             .HasOne(profile => profile.User)
