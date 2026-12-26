@@ -18,6 +18,7 @@ public class LeasoraDbContext : IdentityDbContext<ApplicationUser>
     public DbSet<FinanceOfficerProfile> FinanceOfficerProfiles
         => Set<FinanceOfficerProfile>();
     public DbSet<Vehicle> Vehicles => Set<Vehicle>();
+    public DbSet<FinanceOffer> FinanceOffers => Set<FinanceOffer>();
     public DbSet<FinanceRequest> FinanceRequests => Set<FinanceRequest>();
     // Provides access to the provinces stored in the database.
     public DbSet<Province> Provinces => Set<Province>();
@@ -31,6 +32,19 @@ public class LeasoraDbContext : IdentityDbContext<ApplicationUser>
     protected override void OnModelCreating(ModelBuilder builder)
     {
         base.OnModelCreating(builder);
+        builder.Entity<FinanceOffer>(offer =>
+        {
+            offer.HasIndex(x => new { x.FinanceRequestId, x.FinanceCompanyId }).IsUnique();
+            offer.Property(x => x.PrincipalLkr).HasPrecision(18, 2);
+            offer.Property(x => x.AnnualInterestRate).HasPrecision(7, 4);
+            offer.Property(x => x.UpfrontFeeLkr).HasPrecision(18, 2);
+            offer.Property(x => x.MonthlyPaymentLkr).HasPrecision(18, 2);
+            offer.Property(x => x.FinalPaymentLkr).HasPrecision(18, 2);
+            offer.Property(x => x.TotalPaymentLkr).HasPrecision(18, 2);
+            offer.HasOne(x => x.FinanceRequest).WithMany().HasForeignKey(x => x.FinanceRequestId).OnDelete(DeleteBehavior.Restrict);
+            offer.HasOne(x => x.FinanceCompany).WithMany().HasForeignKey(x => x.FinanceCompanyId).OnDelete(DeleteBehavior.Restrict);
+            offer.HasOne(x => x.OfficerProfile).WithMany().HasForeignKey(x => x.OfficerUserId).OnDelete(DeleteBehavior.Restrict);
+        });
         builder.Entity<FinanceRequest>()
     .HasOne<ApplicationUser>()
     .WithMany()

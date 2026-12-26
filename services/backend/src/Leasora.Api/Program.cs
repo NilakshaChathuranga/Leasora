@@ -50,6 +50,13 @@ builder.Services
         };
     });
 
+builder.Services.AddOptions<FinanceOfferLimits>()
+    .BindConfiguration("FinanceOffers")
+    .Validate(l => l.MaxAnnualInterestRate > 0 && l.MaxAnnualInterestRate <= 100 &&
+        l.MaxDurationMonths is >= 1 and <= 360 &&
+        l.MaxUpfrontFeeLkr > 0 && l.MaxUpfrontFeeLkr <= 1000000000m,
+        "Finance offer limits must fit the supported calculation and storage ranges.")
+    .ValidateOnStart();
 builder.Services.AddAuthorization();
 var app = builder.Build();
 // Seeds roles automatically when running in Development.
@@ -122,6 +129,7 @@ app.MapGet("/weatherforecast", () =>
 app.MapAuthEndpoints();
 app.MapVehicleEndpoints();
 app.MapFinanceRequestEndpoints();
+app.MapFinanceOfferEndpoints();
 
 app.Run();
 
