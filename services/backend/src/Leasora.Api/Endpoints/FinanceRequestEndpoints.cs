@@ -25,6 +25,12 @@ public static class FinanceRequestEndpoints
             .RequireAuthorization(policy =>
                 policy.RequireRole(ApplicationRoles.Customer))
             .WithTags("Finance Requests");
+        endpoints.MapGet(
+"/api/finance-officer/finance-requests",
+GetForOfficerAsync)
+.RequireAuthorization(policy =>
+    policy.RequireRole(ApplicationRoles.FinanceOfficer))
+.WithTags("Finance Requests");
         return endpoints;
     }
 
@@ -91,6 +97,47 @@ public static class FinanceRequestEndpoints
 
         var requests = await db.FinanceRequests
             .Where(request => request.CustomerId == customerId)
+            .OrderByDescending(request => request.CreatedAtUtc)
+            .Select(request => new
+            {
+                request.Id,
+                request.FinanceNeed,
+                request.Location,
+                request.AmountLkr,
+                request.MonthlyPaymentLkr,
+                request.Status,
+                request.CreatedAtUtc
+            })
+            .ToListAsync(cancellationToken);
+
+        return Results.Ok(requests);
+    }
+    private static async Task<IResult> GetForOfficerAsync(
+    ClaimsPrincipal user,
+    LeasoraDbContext db,
+    CancellationToken cancellationToken)
+    {
+        var officerId =
+            user.FindFirstValue(ClaimTypes.NameIdentifier)
+            ?? user.FindFirstValue(JwtRegisteredClaimNames.Sub);
+
+        if (string.IsNullOrWhiteSpace(officerId))
+            return Results.Unauthorized();
+
+        var approved = await db.FinanceOfficerProfiles.AnyAsync(
+            profile => profile.UserId == officerId &&
+                profile.VerificationStatus == OfficerVerificationStatus.Approved,
+            cancellationToken);
+
+        if (!approved)
+            return Results.Forbid();
+
+        var requests = await db.FinanceRequests
+            .AsNoTracking()
+            .Where(request => db.OfficerServiceDistricts.Any(service =>
+                service.OfficerUserId == officerId &&
+                service.District.Name.ToUpper() ==
+                    request.Location.Trim().ToUpper()))
             .OrderByDescending(request => request.CreatedAtUtc)
             .Select(request => new
             {
