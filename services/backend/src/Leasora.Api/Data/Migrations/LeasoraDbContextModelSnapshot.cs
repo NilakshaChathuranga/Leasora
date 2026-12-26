@@ -139,6 +139,64 @@ namespace Leasora.Api.Data.Migrations
                     b.ToTable("FinanceCompanies");
                 });
 
+            modelBuilder.Entity("Leasora.Api.Models.FinanceOffer", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal>("AnnualInterestRate")
+                        .HasPrecision(7, 4)
+                        .HasColumnType("numeric(7,4)");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("DurationMonths")
+                        .HasColumnType("integer");
+
+                    b.Property<decimal>("FinalPaymentLkr")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<Guid>("FinanceCompanyId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("FinanceRequestId")
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal>("MonthlyPaymentLkr")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<string>("OfficerUserId")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<decimal>("PrincipalLkr")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<decimal>("TotalPaymentLkr")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<decimal>("UpfrontFeeLkr")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("FinanceCompanyId");
+
+                    b.HasIndex("OfficerUserId");
+
+                    b.HasIndex("FinanceRequestId", "FinanceCompanyId")
+                        .IsUnique();
+
+                    b.ToTable("FinanceOffers");
+                });
+
             modelBuilder.Entity("Leasora.Api.Models.FinanceOfficerProfile", b =>
                 {
                     b.Property<string>("UserId")
@@ -446,6 +504,33 @@ namespace Leasora.Api.Data.Migrations
                         .IsRequired();
 
                     b.Navigation("Province");
+                });
+
+            modelBuilder.Entity("Leasora.Api.Models.FinanceOffer", b =>
+                {
+                    b.HasOne("Leasora.Api.Models.FinanceCompany", "FinanceCompany")
+                        .WithMany()
+                        .HasForeignKey("FinanceCompanyId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Leasora.Api.Models.FinanceRequest", "FinanceRequest")
+                        .WithMany()
+                        .HasForeignKey("FinanceRequestId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Leasora.Api.Models.FinanceOfficerProfile", "OfficerProfile")
+                        .WithMany()
+                        .HasForeignKey("OfficerUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("FinanceCompany");
+
+                    b.Navigation("FinanceRequest");
+
+                    b.Navigation("OfficerProfile");
                 });
 
             modelBuilder.Entity("Leasora.Api.Models.FinanceOfficerProfile", b =>

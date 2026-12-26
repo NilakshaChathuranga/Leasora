@@ -1,3 +1,5 @@
+import 'finance_officer_request_details.dart';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../data/finance_officer_request_api.dart';
@@ -22,12 +24,17 @@ class _FinanceOfficerRequestsScreenState
   }
 
   Future<void> _refresh() async {
+    if (!mounted) return;
+
     final future = _api.getRequests();
-    setState(() => _requests = future);
+    setState(() {
+      _requests = future;
+    });
+
     try {
       await future;
     } catch (_) {
-      // The screen displays the error through FutureBuilder.
+      // FutureBuilder displays the error.
     }
   }
 
@@ -91,6 +98,15 @@ class _FinanceOfficerRequestsScreenState
                       'Monthly: LKR ${request['monthlyPaymentLkr']}\n'
                       'Status: ${_statusLabel(request['status'])}',
                     ),
+                    onTap: () async {
+                      final created = await Navigator.of(context).push<bool>(
+                        MaterialPageRoute(
+                          builder: (_) =>
+                              FinanceOfficerRequestDetails(request: request),
+                        ),
+                      );
+                      if (created == true && mounted) await _refresh();
+                    },
                     isThreeLine: true,
                   ),
                 ),
