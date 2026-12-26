@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../finance_requests/presentation/finance_officer_requests_screen.dart';
 import '../../../shared/presentation/placeholder_section.dart';
 import '../../vehicles/presentation/vehicle_list_screen.dart';
 import '../../finance_requests/presentation/finance_request_form.dart';
@@ -95,16 +96,11 @@ class _AppShellState extends State<AppShell> {
 
     if (label == 'Requests') {
       if (_isOfficer) {
-        return PlaceholderSection(
-          icon: Icons.inbox_outlined,
-          title: 'Customer requests',
-          description: 'View eligible requests and prepare suitable offers.',
-          actionLabel: 'View requests',
-          onAction: _emptyAction,
-        );
+        return const FinanceOfficerRequestsScreen();
       }
       return const FinanceRequestForm();
     }
+
     if (label == 'Offers') {
       return PlaceholderSection(
         icon: Icons.local_offer_outlined,
@@ -299,7 +295,6 @@ class _AppShellState extends State<AppShell> {
     );
   }
 
-  static void _emptyAction() {}
   void _showNotice(BuildContext context, String message) {
     ScaffoldMessenger.of(context)
         .showSnackBar(SnackBar(content: Text(message)));
