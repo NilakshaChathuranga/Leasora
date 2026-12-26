@@ -82,7 +82,15 @@ public static class FinanceOfferEndpoints
         if (request.AmountLkr <= 0)
             return Results.Conflict(new { message = "The request amount is invalid." });
         var principal = request.AmountLkr;
-        var payments = FinanceOfferCalculator.Calculate(principal, rate, months, fee);
+        (decimal MonthlyPayment, decimal FinalPayment, decimal TotalPayment) payments;
+        try
+        {
+            payments = FinanceOfferCalculator.Calculate(principal, rate, months, fee);
+        }
+        catch (InvalidOperationException)
+        {
+            return Results.BadRequest(new { message = "These terms cannot produce a stable repayment schedule. Adjust the rate or duration." });
+        }
         var offer = new FinanceOffer
         {
             FinanceRequestId = id, FinanceCompanyId = profile.FinanceCompanyId,

@@ -23,11 +23,16 @@ public static class FinanceOfferCalculator
         for (var month = 1; month < months; month++)
         {
             balance += Money(balance * rate);
-            var payment = Math.Min(monthly, balance);
+            if (monthly <= 0 || monthly >= balance)
+                throw new InvalidOperationException("The terms cannot produce a stable repayment schedule.");
+            var payment = monthly;
             balance -= payment;
             paid += payment;
         }
         var final = balance + Money(balance * rate);
+        // A large final adjustment indicates that rounding made the schedule unstable.
+        if (monthly <= 0 || final <= 0 || Math.Abs(final - monthly) > months * 0.01m)
+            throw new InvalidOperationException("The terms cannot produce a stable repayment schedule.");
         return (monthly, final, paid + final + fee);
     }
 }

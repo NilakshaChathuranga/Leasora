@@ -26,4 +26,15 @@ foreach (var terms in new[] { (0m, 12m, 1), (100m, -1m, 1), (100m, 101m, 1), (10
     catch (ArgumentOutOfRangeException) { continue; }
     throw new Exception("Invalid terms were accepted.");
 }
+try
+{
+    FinanceOfferCalculator.Calculate(5000000m, 100m, 360, 0m);
+    throw new Exception("Unstable long-term schedule was accepted.");
+}
+catch (InvalidOperationException) { }
+
+var ordinary = FinanceOfferCalculator.Calculate(5000000m, 12m, 60, 0m);
+if (Math.Abs(ordinary.FinalPayment - ordinary.MonthlyPayment) > 0.60m)
+    throw new Exception("Unexpected final adjustment.");
+Equal(ordinary.MonthlyPayment * 59 + ordinary.FinalPayment, ordinary.TotalPayment);
 Console.WriteLine("All repayment calculation checks passed.");
