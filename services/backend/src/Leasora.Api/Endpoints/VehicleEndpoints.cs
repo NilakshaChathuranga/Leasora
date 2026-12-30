@@ -15,9 +15,17 @@ public static class VehicleEndpoints
             async (
                 string? q,
                 string? type,
+                int? page,
+                int? pageSize,
                 LeasoraDbContext db,
                 CancellationToken cancellationToken) =>
             {
+                if (page is < 1 || pageSize is < 1 or > 100 ||
+                    (page.HasValue && !pageSize.HasValue) ||
+                    page is > 1000000)
+                {
+                    return Results.BadRequest();
+                }
                 var query = db.Vehicles
                     .AsNoTracking()
                     .Where(vehicle => vehicle.IsPublished);
@@ -41,9 +49,24 @@ public static class VehicleEndpoints
                         EF.Functions.ILike(vehicle.Location, search));
                 }
 
-                var vehicles = await query
+                var types = pageSize.HasValue
+                    ? await db.Vehicles.AsNoTracking()
+                        .Where(vehicle => vehicle.IsPublished)
+                        .Select(vehicle => vehicle.Type)
+                        .Distinct().OrderBy(value => value)
+                        .ToListAsync(cancellationToken)
+                    : null;
+                var ordered = query
                     .OrderBy(vehicle => vehicle.Name)
-                    .ToListAsync(cancellationToken);
+                    .ThenBy(vehicle => vehicle.Id);
+                IQueryable<Vehicle> results = ordered;
+                if (pageSize is int size)
+                {
+                    results = results.Skip(((page ?? 1) - 1) * size).Take(size + 1);
+                }
+                var vehicles = await results.ToListAsync(cancellationToken);
+                var hasMore = pageSize.HasValue && vehicles.Count > pageSize.Value;
+                if (hasMore) vehicles.RemoveAt(vehicles.Count - 1);
 
                 var listings = vehicles.Select(vehicle =>
                     new VehicleListing(
@@ -55,6 +78,10 @@ public static class VehicleEndpoints
                         vehicle.Location,
                         $"{vehicle.MileageKm.ToString("N0", CultureInfo.InvariantCulture)} km"));
 
+                if (pageSize.HasValue)
+                {
+                    return Results.Ok(new { items = listings, hasMore, types });
+                }
                 return Results.Ok(listings);
             })
             .WithName("GetVehicles")

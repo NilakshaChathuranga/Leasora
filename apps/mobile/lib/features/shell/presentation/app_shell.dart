@@ -2,16 +2,25 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../finance_requests/presentation/finance_officer_requests_screen.dart';
 import '../../../shared/presentation/placeholder_section.dart';
-import '../../vehicles/presentation/vehicle_list_screen.dart';
 import '../../finance_requests/presentation/finance_request_form.dart';
 import '../../applications/presentation/application_tracker_screen.dart';
 import '../../finance_requests/presentation/customer_finance_offers_screen.dart';
+import 'customer_home_screen.dart';
+import '../../vehicles/data/vehicle_listing.dart';
 
 class AppShell extends StatefulWidget {
-  const AppShell({super.key, required this.user, required this.onSignOut});
+  const AppShell({
+    super.key,
+    required this.user,
+    required this.onSignOut,
+    this.loadVehicles,
+    this.loadOffers,
+  });
 
   final Map<String, dynamic> user;
   final Future<void> Function() onSignOut;
+  final Future<List<VehicleListing>> Function()? loadVehicles;
+  final Future<List<Map<String, dynamic>>> Function()? loadOffers;
 
   @override
   State<AppShell> createState() => _AppShellState();
@@ -19,6 +28,13 @@ class AppShell extends StatefulWidget {
 
 class _AppShellState extends State<AppShell> {
   int _selectedIndex = 0;
+  final Set<String> _savedVehicles = {};
+
+  void _toggleSavedVehicle(String id) {
+    setState(() {
+      if (!_savedVehicles.add(id)) _savedVehicles.remove(id);
+    });
+  }
 
   bool get _isOfficer {
     final roles = widget.user['roles'];
@@ -39,15 +55,11 @@ class _AppShellState extends State<AppShell> {
       : const [
           _AppSection('Home', Icons.home_outlined, Icons.home),
           _AppSection(
-            'Vehicles',
-            Icons.directions_car_outlined,
-            Icons.directions_car,
-          ),
-          _AppSection(
             'Requests',
             Icons.description_outlined,
             Icons.description,
           ),
+          _AppSection('Offers', Icons.local_offer_outlined, Icons.local_offer),
           _AppSection('Messages', Icons.chat_bubble_outline, Icons.chat_bubble),
           _AppSection('Profile', Icons.person_outline, Icons.person),
         ];
@@ -93,7 +105,6 @@ class _AppShellState extends State<AppShell> {
   Widget _sectionBody(String label) {
     if (label == 'Home') return _home();
     if (label == 'Profile') return _profile();
-    if (label == 'Vehicles') return const VehicleListScreen();
 
     if (label == 'Requests') {
       if (_isOfficer) {
@@ -103,6 +114,12 @@ class _AppShellState extends State<AppShell> {
     }
 
     if (label == 'Offers') {
+      if (!_isOfficer) {
+        return CustomerFinanceOffersScreen(
+          embedded: true,
+          loadOffers: widget.loadOffers,
+        );
+      }
       return PlaceholderSection(
         icon: Icons.local_offer_outlined,
         title: 'Your offers',
@@ -122,19 +139,17 @@ class _AppShellState extends State<AppShell> {
   }
 
   Widget _home() {
+    if (!_isOfficer) {
+      final fullName = widget.user['fullName']?.toString().trim() ?? '';
+      return CustomerHomeScreen(
+        name: fullName.isEmpty ? '' : fullName.split(RegExp(r'\s+')).first,
+        loadVehicles: widget.loadVehicles,
+        savedIds: _savedVehicles,
+        onSavedChanged: _toggleSavedVehicle,
+      );
+    }
     final name =
         widget.user['fullName']?.toString().split(' ').first ?? 'there';
-    final actions = _isOfficer
-        ? const [
-            ('Review requests', Icons.inbox_outlined, 'Requests'),
-            ('Manage offers', Icons.local_offer_outlined, 'Offers'),
-            ('Open messages', Icons.chat_bubble_outline, 'Messages'),
-          ]
-        : const [
-            ('Find a vehicle', Icons.directions_car_outlined, 'Vehicles'),
-            ('Request finance', Icons.description_outlined, 'Requests'),
-            ('Open messages', Icons.chat_bubble_outline, 'Messages'),
-          ];
     return ListView(
       padding: const EdgeInsets.all(20),
       children: [
@@ -181,22 +196,6 @@ class _AppShellState extends State<AppShell> {
             ),
           ),
         ),
-        const SizedBox(height: 24),
-        Text('Quick access', style: Theme.of(context).textTheme.titleLarge),
-        const SizedBox(height: 12),
-        for (final action in actions)
-          Card(
-            child: ListTile(
-              leading: Icon(action.$2),
-              title: Text(action.$1),
-              trailing: const Icon(Icons.chevron_right_rounded),
-              onTap: () => setState(
-                () => _selectedIndex = _sections.indexWhere(
-                  (item) => item.label == action.$3,
-                ),
-              ),
-            ),
-          ),
         const SizedBox(height: 20),
         Text('Your activity', style: Theme.of(context).textTheme.titleLarge),
         const SizedBox(height: 8),

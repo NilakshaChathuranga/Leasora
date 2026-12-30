@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../finance_requests/presentation/finance_request_form.dart';
@@ -5,7 +7,20 @@ import '../data/vehicle_api.dart';
 import '../data/vehicle_listing.dart';
 
 class VehicleListScreen extends StatefulWidget {
-  const VehicleListScreen({super.key});
+  const VehicleListScreen({
+    super.key,
+    this.initialQuery = '',
+    this.header,
+    this.loadVehicles,
+    this.savedIds,
+    this.onSavedChanged,
+  });
+
+  final String initialQuery;
+  final Widget? header;
+  final Future<List<VehicleListing>> Function()? loadVehicles;
+  final Set<String>? savedIds;
+  final void Function(String)? onSavedChanged;
 
   @override
   State<VehicleListScreen> createState() => _VehicleListScreenState();
@@ -20,31 +35,93 @@ class _VehicleListScreenState extends State<VehicleListScreen> {
   bool _loading = true;
   String? _loadError;
   final Set<String> _savedVehicles = {};
-
-  static const _types = ['All', 'SUV', 'Sedan', 'Hatchback', 'Van'];
+  static const _pageSize = 30;
+  int _page = 1;
+  bool _hasMore = false;
+  bool _loadingMore = false;
+  bool _loadedOnce = false;
+  String? _moreError;
+  List<String> _types = [];
+  final _scroll = ScrollController();
+  Timer? _searchDebounce;
+  int _generation = 0;
 
   @override
   void initState() {
     super.initState();
+    _searchQuery = widget.initialQuery.trim();
+    _searchController.text = _searchQuery;
+    _scroll.addListener(_onScroll);
     _loadVehicles();
   }
 
+  void _onScroll() {
+    if (_scroll.hasClients && _scroll.position.extentAfter < 500) {
+      _loadMore();
+    }
+  }
+
+  Future<void> _loadMore() async {
+    if (!_hasMore || _loadingMore || _loading || _moreError != null) return;
+    final generation = _generation;
+    setState(() => _loadingMore = true);
+    try {
+      final result = await _api.getPage(
+        page: _page + 1,
+        pageSize: _pageSize,
+        query: _searchQuery,
+        type: _selectedType,
+      );
+      if (!mounted || generation != _generation) return;
+      setState(() {
+        final ids = _vehicles.map((v) => v.id).toSet();
+        _vehicles.addAll(result.items.where((v) => ids.add(v.id)));
+        _page++;
+        _hasMore = result.hasMore;
+        _types = result.types;
+        _loadingMore = false;
+      });
+    } catch (_) {
+      if (!mounted || generation != _generation) return;
+      setState(() {
+        _loadingMore = false;
+        _moreError = 'Could not load more vehicles.';
+      });
+    }
+  }
+
   Future<void> _loadVehicles() async {
+    final generation = ++_generation;
     setState(() {
-      _loading = true;
+      _loading = !_loadedOnce;
       _loadError = null;
+      _loadingMore = false;
+      _moreError = null;
+      _hasMore = false;
     });
     try {
-      final vehicles = await _api.getVehicles();
-      if (!mounted) return;
+      final page = widget.loadVehicles == null
+          ? await _api.getPage(
+              page: 1,
+              pageSize: _pageSize,
+              query: _searchQuery,
+              type: _selectedType,
+            )
+          : null;
+      final vehicles = page?.items ?? await widget.loadVehicles!.call();
+      if (!mounted || generation != _generation) return;
       setState(() {
         _vehicles = vehicles;
+        _loadedOnce = true;
+        _page = 1;
+        _hasMore = page?.hasMore ?? false;
+        _types = page?.types ?? vehicles.map((v) => v.type).toSet().toList();
         _loading = false;
       });
     } catch (error) {
-      if (!mounted) return;
+      if (!mounted || generation != _generation) return;
       setState(() {
-        _loadError = error.toString().replaceFirst('Exception: ', '');
+        _loadError = 'Could not load vehicles.';
         _loading = false;
       });
     }
@@ -52,7 +129,9 @@ class _VehicleListScreenState extends State<VehicleListScreen> {
 
   @override
   void dispose() {
+    _searchDebounce?.cancel();
     _searchController.dispose();
+    _scroll.dispose();
     super.dispose();
   }
 
@@ -91,22 +170,39 @@ class _VehicleListScreenState extends State<VehicleListScreen> {
           vehicle.location.toLowerCase().contains(query);
       return matchesType && matchesSearch;
     }).toList();
+    final types = ['All', ..._types.where((type) => type != 'All')];
 
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
+    final header = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          'Find your next vehicle',
-          style: Theme.of(context).textTheme.headlineMedium,
-        ),
-        const SizedBox(height: 6),
-        const Text(
-          'Explore vehicles and find a finance option that suits you.',
-        ),
-        const SizedBox(height: 18),
+        if (widget.header != null) ...[
+          widget.header!,
+          const SizedBox(height: 20),
+        ] else ...[
+          Text(
+            'Find your next vehicle',
+            style: Theme.of(context).textTheme.headlineMedium,
+          ),
+          const SizedBox(height: 6),
+          const Text(
+            'Explore vehicles and find a finance option that suits you.',
+          ),
+          const SizedBox(height: 18),
+        ],
         TextField(
           controller: _searchController,
-          onChanged: (value) => setState(() => _searchQuery = value.trim()),
+          onChanged: (value) {
+            setState(() => _searchQuery = value.trim());
+            if (widget.loadVehicles != null) return;
+            _generation++;
+            _loadingMore = false;
+            _hasMore = false;
+            _searchDebounce?.cancel();
+            _searchDebounce = Timer(
+              const Duration(milliseconds: 350),
+              _loadVehicles,
+            );
+          },
           decoration: InputDecoration(
             hintText: 'Search by vehicle or location',
             prefixIcon: const Icon(Icons.search_rounded),
@@ -117,6 +213,10 @@ class _VehicleListScreenState extends State<VehicleListScreen> {
                     onPressed: () {
                       _searchController.clear();
                       setState(() => _searchQuery = '');
+                      if (widget.loadVehicles == null) {
+                        _searchDebounce?.cancel();
+                        _loadVehicles();
+                      }
                     },
                     icon: const Icon(Icons.close_rounded),
                   ),
@@ -128,11 +228,17 @@ class _VehicleListScreenState extends State<VehicleListScreen> {
           scrollDirection: Axis.horizontal,
           child: Row(
             children: [
-              for (final type in _types) ...[
+              for (final type in types) ...[
                 ChoiceChip(
                   label: Text(type),
                   selected: _selectedType == type,
-                  onSelected: (_) => setState(() => _selectedType = type),
+                  onSelected: (_) {
+                    setState(() => _selectedType = type);
+                    if (widget.loadVehicles == null) {
+                      _searchDebounce?.cancel();
+                      _loadVehicles();
+                    }
+                  },
                 ),
                 const SizedBox(width: 8),
               ],
@@ -145,45 +251,73 @@ class _VehicleListScreenState extends State<VehicleListScreen> {
           style: Theme.of(context).textTheme.titleMedium,
         ),
         const SizedBox(height: 8),
-        if (vehicles.isEmpty)
-          const Padding(
-            padding: EdgeInsets.symmetric(vertical: 44),
+      ],
+    );
+    return ListView.builder(
+      controller: _scroll,
+      padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
+      itemCount:
+          (vehicles.isEmpty ? 2 : vehicles.length + 1) + (_hasMore ? 1 : 0),
+      itemBuilder: (context, index) {
+        if (index == 0) return header;
+        if (_hasMore && index == (vehicles.isEmpty ? 2 : vehicles.length + 1)) {
+          return Center(
+            child: _loadingMore
+                ? const CircularProgressIndicator()
+                : TextButton(
+                    onPressed: () {
+                      setState(() => _moreError = null);
+                      _loadMore();
+                    },
+                    child: Text(_moreError ?? 'Load more'),
+                  ),
+          );
+        }
+        if (vehicles.isEmpty) {
+          return Padding(
+            padding: const EdgeInsets.symmetric(vertical: 44),
             child: Column(
               children: [
-                Icon(Icons.search_off_rounded, size: 40),
-                SizedBox(height: 12),
-                Text('No vehicles match your search.'),
+                const Icon(Icons.search_off_rounded, size: 40),
+                const SizedBox(height: 12),
+                Text(
+                  _vehicles.isEmpty
+                      ? 'No vehicles available right now.'
+                      : 'No vehicles match your search.',
+                ),
               ],
             ),
-          )
-        else
-          for (final vehicle in vehicles)
-            _VehicleCard(
-              vehicle: vehicle,
-              isSaved: _savedVehicles.contains(vehicle.name),
-              onSave: () => setState(() {
-                if (!_savedVehicles.add(vehicle.name)) {
-                  _savedVehicles.remove(vehicle.name);
+          );
+        }
+        final vehicle = vehicles[index - 1];
+        return VehicleCard(
+          vehicle: vehicle,
+          isSaved: (widget.savedIds ?? _savedVehicles).contains(vehicle.id),
+          onSave: () {
+            if (widget.onSavedChanged != null) {
+              widget.onSavedChanged!(vehicle.id);
+            } else {
+              setState(() {
+                if (!_savedVehicles.add(vehicle.id)) {
+                  _savedVehicles.remove(vehicle.id);
                 }
-              }),
-              onTap: () => Navigator.of(context).push(
-                MaterialPageRoute<void>(
-                  builder: (_) => VehicleDetailsScreen(vehicle: vehicle),
-                ),
-              ),
+              });
+            }
+          },
+          onTap: () => Navigator.of(context).push(
+            MaterialPageRoute<void>(
+              builder: (_) => VehicleDetailsScreen(vehicle: vehicle),
             ),
-        const SizedBox(height: 8),
-        const Text(
-          'Listings are supplied by the Leasora API.',
-          textAlign: TextAlign.center,
-        ),
-      ],
+          ),
+        );
+      },
     );
   }
 }
 
-class _VehicleCard extends StatelessWidget {
-  const _VehicleCard({
+class VehicleCard extends StatelessWidget {
+  const VehicleCard({
+    super.key,
     required this.vehicle,
     required this.isSaved,
     required this.onSave,
@@ -192,7 +326,7 @@ class _VehicleCard extends StatelessWidget {
 
   final VehicleListing vehicle;
   final bool isSaved;
-  final VoidCallback onSave;
+  final VoidCallback? onSave;
   final VoidCallback onTap;
 
   @override
@@ -223,19 +357,20 @@ class _VehicleCard extends StatelessWidget {
                       color: Theme.of(context).colorScheme.primary,
                     ),
                   ),
-                  Positioned(
-                    top: 8,
-                    right: 8,
-                    child: IconButton.filledTonal(
-                      tooltip: isSaved
-                          ? 'Remove saved vehicle'
-                          : 'Save vehicle',
-                      onPressed: onSave,
-                      icon: Icon(
-                        isSaved ? Icons.favorite : Icons.favorite_border,
+                  if (onSave != null)
+                    Positioned(
+                      top: 8,
+                      right: 8,
+                      child: IconButton.filledTonal(
+                        tooltip: isSaved
+                            ? 'Remove saved vehicle'
+                            : 'Save vehicle',
+                        onPressed: onSave,
+                        icon: Icon(
+                          isSaved ? Icons.favorite : Icons.favorite_border,
+                        ),
                       ),
                     ),
-                  ),
                   Positioned(
                     left: 10,
                     bottom: 10,
@@ -332,8 +467,13 @@ class VehicleDetailsScreen extends StatelessWidget {
           FilledButton.icon(
             onPressed: () => Navigator.of(context).push(
               MaterialPageRoute<void>(
-                builder: (_) => FinanceRequestForm(
-                  initialNeed: '${vehicle.year} ${vehicle.name}',
+                builder: (_) => Scaffold(
+                  appBar: AppBar(title: const Text('Request finance')),
+                  body: SafeArea(
+                    child: FinanceRequestForm(
+                      initialNeed: '${vehicle.year} ${vehicle.name}',
+                    ),
+                  ),
                 ),
               ),
             ),
