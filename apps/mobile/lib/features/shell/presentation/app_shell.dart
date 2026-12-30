@@ -28,6 +28,13 @@ class AppShell extends StatefulWidget {
 
 class _AppShellState extends State<AppShell> {
   int _selectedIndex = 0;
+  final Set<String> _savedVehicles = {};
+
+  void _toggleSavedVehicle(String id) {
+    setState(() {
+      if (!_savedVehicles.add(id)) _savedVehicles.remove(id);
+    });
+  }
 
   bool get _isOfficer {
     final roles = widget.user['roles'];
@@ -137,6 +144,8 @@ class _AppShellState extends State<AppShell> {
       return CustomerHomeScreen(
         name: fullName.isEmpty ? '' : fullName.split(RegExp(r'\s+')).first,
         loadVehicles: widget.loadVehicles,
+        savedIds: _savedVehicles,
+        onSavedChanged: _toggleSavedVehicle,
       );
     }
     final name =

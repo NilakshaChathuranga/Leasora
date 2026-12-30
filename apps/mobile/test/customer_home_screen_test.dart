@@ -96,4 +96,34 @@ void main() {
     );
     expect(find.text('Listing 9'), findsOneWidget);
   });
+
+  testWidgets('Home saves and removes a vehicle by its ID', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: CustomerHomeScreen(
+            name: '',
+            loadVehicles: () async => [
+              const VehicleListing(
+                id: 'one',
+                name: 'Car',
+                type: 'SUV',
+                year: 2024,
+                price: 1000,
+                location: 'Kandy',
+                mileage: '10 km',
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Save vehicle'));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('Remove saved vehicle'), findsOneWidget);
+    await tester.tap(find.byTooltip('Remove saved vehicle'));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('Save vehicle'), findsOneWidget);
+  });
 }

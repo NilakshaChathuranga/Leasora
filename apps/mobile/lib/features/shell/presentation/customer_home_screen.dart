@@ -4,16 +4,26 @@ import '../../vehicles/data/vehicle_listing.dart';
 import '../../vehicles/presentation/vehicle_list_screen.dart';
 
 class CustomerHomeScreen extends StatelessWidget {
-  const CustomerHomeScreen({super.key, required this.name, this.loadVehicles});
+  const CustomerHomeScreen({
+    super.key,
+    required this.name,
+    this.loadVehicles,
+    this.savedIds,
+    this.onSavedChanged,
+  });
 
   final String name;
   final Future<List<VehicleListing>> Function()? loadVehicles;
+  final Set<String>? savedIds;
+  final void Function(String)? onSavedChanged;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return VehicleListScreen(
       loadVehicles: loadVehicles,
+      savedIds: savedIds,
+      onSavedChanged: onSavedChanged,
       header: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
