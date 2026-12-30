@@ -16,5 +16,7 @@ public class FinanceOffer
     public decimal MonthlyPaymentLkr { get; set; }
     public decimal FinalPaymentLkr { get; set; }
     public decimal TotalPaymentLkr { get; set; }
+    public FinanceOfferStatus Status { get; set; } = FinanceOfferStatus.Pending;
+    public DateTimeOffset? RespondedAtUtc { get; set; }
     public DateTimeOffset CreatedAtUtc { get; set; } = DateTimeOffset.UtcNow;
 }

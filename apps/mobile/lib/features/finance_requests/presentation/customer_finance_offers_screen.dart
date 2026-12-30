@@ -28,6 +28,69 @@ class _CustomerFinanceOffersScreenState
     });
   }
 
+  final Set<String> _busy = {};
+
+  String _status(dynamic value) => switch (value) {
+    0 || 'Pending' => 'Pending',
+    1 || 'Accepted' => 'Accepted',
+    2 || 'Rejected' => 'Rejected',
+    3 || 'Superseded' => 'Superseded',
+    _ => 'Unknown',
+  };
+
+  Future<void> _respond(Map<String, dynamic> offer, bool accept) async {
+    final id = offer['id']?.toString();
+    if (id == null || _busy.contains(id)) return;
+    final action = accept ? 'Accept' : 'Reject';
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text('$action offer?'),
+        content: Text(
+          accept
+              ? 'Accept the offer from ${offer['companyName']}? Other pending offers for this request will be closed.'
+              : 'Reject the offer from ${offer['companyName']}?',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: Text(action),
+          ),
+        ],
+      ),
+    );
+    if (!mounted || confirmed != true || _busy.contains(id)) return;
+    setState(() => _busy.add(id));
+    try {
+      await _api.respondToOffer(id, accept: accept);
+      if (!mounted) return;
+      _refresh();
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(accept ? 'Offer accepted.' : 'Offer rejected.')),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      _refresh();
+      const safeMessages = {
+        'Exception: Please sign in again.',
+        'Exception: This offer is no longer available. Refresh and try again.',
+        'Exception: Could not update the offer. Please refresh before retrying.',
+      };
+      final message = safeMessages.contains(error.toString())
+          ? error.toString().substring('Exception: '.length)
+          : 'Could not update the offer. Refresh before retrying.';
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(message)),
+      );
+    } finally {
+      if (mounted) setState(() => _busy.remove(id));
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -74,21 +137,49 @@ class _CustomerFinanceOffersScreenState
             itemCount: offers.length,
             itemBuilder: (context, index) {
               final offer = offers[index];
+              final status = _status(offer['status']);
 
               return Card(
-                child: ListTile(
-                  title: Text(offer['companyName']?.toString() ?? ''),
-                  subtitle: Text(
-                    '${offer['financeNeed']}\n'
-                    'Principal: LKR ${offer['principalLkr']}\n'
-                    'Annual rate: ${offer['annualInterestRate']}%\n'
-                    'Duration: ${offer['durationMonths']} months\n'
-                    'Monthly: LKR ${offer['monthlyPaymentLkr']}\n'
-                    'Final: LKR ${offer['finalPaymentLkr']}\n'
-                    'Upfront fee: LKR ${offer['upfrontFeeLkr']}\n'
-                    'Total: LKR ${offer['totalPaymentLkr']}',
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        offer['companyName']?.toString() ?? '',
+                        style: Theme.of(context).textTheme.titleMedium,
+                      ),
+                      Text(
+                        '${offer['financeNeed']}\n'
+                        'Principal: LKR ${offer['principalLkr']}\n'
+                        'Annual rate: ${offer['annualInterestRate']}%\n'
+                        'Duration: ${offer['durationMonths']} months\n'
+                        'Monthly: LKR ${offer['monthlyPaymentLkr']}\n'
+                        'Final: LKR ${offer['finalPaymentLkr']}\n'
+                        'Upfront fee: LKR ${offer['upfrontFeeLkr']}\n'
+                        'Total: LKR ${offer['totalPaymentLkr']}\n'
+                        'Status: $status',
+                      ),
+                      if (status == 'Pending')
+                        Wrap(
+                          spacing: 8,
+                          children: [
+                            TextButton(
+                              onPressed: _busy.contains(offer['id']?.toString())
+                                  ? null
+                                  : () => _respond(offer, false),
+                              child: const Text('Reject'),
+                            ),
+                            FilledButton(
+                              onPressed: _busy.contains(offer['id']?.toString())
+                                  ? null
+                                  : () => _respond(offer, true),
+                              child: const Text('Accept'),
+                            ),
+                          ],
+                        ),
+                    ],
                   ),
-                  isThreeLine: true,
                 ),
               );
             },

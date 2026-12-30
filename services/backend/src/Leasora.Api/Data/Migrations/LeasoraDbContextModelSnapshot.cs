@@ -177,6 +177,13 @@ namespace Leasora.Api.Data.Migrations
                         .HasPrecision(18, 2)
                         .HasColumnType("numeric(18,2)");
 
+                    b.Property<DateTimeOffset?>("RespondedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("Status")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer");
+
                     b.Property<decimal>("TotalPaymentLkr")
                         .HasPrecision(18, 2)
                         .HasColumnType("numeric(18,2)");
@@ -188,6 +195,10 @@ namespace Leasora.Api.Data.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("FinanceCompanyId");
+
+                    b.HasIndex("FinanceRequestId")
+                        .IsUnique()
+                        .HasFilter("\"Status\" = 1");
 
                     b.HasIndex("OfficerUserId");
 
