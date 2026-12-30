@@ -5,6 +5,7 @@ import '../../../shared/presentation/placeholder_section.dart';
 import '../../vehicles/presentation/vehicle_list_screen.dart';
 import '../../finance_requests/presentation/finance_request_form.dart';
 import '../../applications/presentation/application_tracker_screen.dart';
+import '../../finance_requests/presentation/customer_finance_offers_screen.dart';
 
 class AppShell extends StatefulWidget {
   const AppShell({super.key, required this.user, required this.onSignOut});
@@ -270,6 +271,20 @@ class _AppShellState extends State<AppShell> {
             child: ListTile(
               leading: Icon(Icons.bookmark_border_rounded),
               title: Text('Saved vehicles and offers'),
+            ),
+          ),
+          Card(
+            child: ListTile(
+              leading: const Icon(Icons.local_offer_outlined),
+              title: const Text('My finance offers'),
+              trailing: const Icon(Icons.chevron_right_rounded),
+              onTap: () {
+                Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => const CustomerFinanceOffersScreen(),
+                  ),
+                );
+              },
             ),
           ),
           const Card(

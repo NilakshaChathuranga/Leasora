@@ -71,4 +71,30 @@ class FinanceRequestApi {
     final data = jsonDecode(response.body) as List<dynamic>;
     return data.cast<Map<String, dynamic>>();
   }
+
+  Future<List<Map<String, dynamic>>> getMyOffers() async {
+    final token = await _storage.read(key: 'customer_access_token');
+
+    if (token == null || token.isEmpty) {
+      throw Exception('Please sign in again.');
+    }
+
+    final response = await http
+        .get(
+          Uri.parse('${ApiConfig.baseUrl}/api/customer/finance-offers'),
+          headers: {'Authorization': 'Bearer $token'},
+        )
+        .timeout(const Duration(seconds: 20));
+
+    if (response.statusCode == 401) {
+      throw Exception('Please sign in again.');
+    }
+
+    if (response.statusCode != 200) {
+      throw Exception('Could not load finance offers.');
+    }
+
+    final data = jsonDecode(response.body) as List<dynamic>;
+    return data.cast<Map<String, dynamic>>();
+  }
 }

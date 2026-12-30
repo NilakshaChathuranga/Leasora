@@ -20,6 +20,10 @@ public static class FinanceOfferEndpoints
         group.MapGet("/offer-limits", (IOptions<FinanceOfferLimits> limits) => Results.Ok(limits.Value));
         group.MapGet("/{id:guid}", GetDetailsAsync);
         group.MapPost("/{id:guid}/offers", CreateAsync);
+        endpoints.MapGet("/api/customer/finance-offers", GetMineAsync)
+    .RequireAuthorization(policy =>
+        policy.RequireRole(ApplicationRoles.Customer))
+    .WithTags("Finance Offers");
         return endpoints;
     }
 
@@ -93,10 +97,16 @@ public static class FinanceOfferEndpoints
         }
         var offer = new FinanceOffer
         {
-            FinanceRequestId = id, FinanceCompanyId = profile.FinanceCompanyId,
-            OfficerUserId = officerId, PrincipalLkr = principal, AnnualInterestRate = rate,
-            DurationMonths = months, UpfrontFeeLkr = fee, MonthlyPaymentLkr = payments.MonthlyPayment,
-            FinalPaymentLkr = payments.FinalPayment, TotalPaymentLkr = payments.TotalPayment
+            FinanceRequestId = id,
+            FinanceCompanyId = profile.FinanceCompanyId,
+            OfficerUserId = officerId,
+            PrincipalLkr = principal,
+            AnnualInterestRate = rate,
+            DurationMonths = months,
+            UpfrontFeeLkr = fee,
+            MonthlyPaymentLkr = payments.MonthlyPayment,
+            FinalPaymentLkr = payments.FinalPayment,
+            TotalPaymentLkr = payments.TotalPayment
         };
         db.FinanceOffers.Add(offer);
         try { await db.SaveChangesAsync(cancellationToken); }
@@ -106,8 +116,51 @@ public static class FinanceOfferEndpoints
         }
         return Results.Json(new
         {
-            offer.Id, offer.FinanceRequestId, offer.PrincipalLkr, offer.AnnualInterestRate,
-            offer.DurationMonths, offer.UpfrontFeeLkr, offer.MonthlyPaymentLkr, offer.FinalPaymentLkr, offer.TotalPaymentLkr, offer.CreatedAtUtc
+            offer.Id,
+            offer.FinanceRequestId,
+            offer.PrincipalLkr,
+            offer.AnnualInterestRate,
+            offer.DurationMonths,
+            offer.UpfrontFeeLkr,
+            offer.MonthlyPaymentLkr,
+            offer.FinalPaymentLkr,
+            offer.TotalPaymentLkr,
+            offer.CreatedAtUtc
         }, statusCode: StatusCodes.Status201Created);
+    }
+    private static async Task<IResult> GetMineAsync(
+    ClaimsPrincipal user,
+    LeasoraDbContext db,
+    CancellationToken cancellationToken)
+    {
+        var customerId =
+            user.FindFirstValue(ClaimTypes.NameIdentifier)
+            ?? user.FindFirstValue(JwtRegisteredClaimNames.Sub);
+
+        if (string.IsNullOrWhiteSpace(customerId))
+            return Results.Unauthorized();
+
+        var offers = await db.FinanceOffers
+            .AsNoTracking()
+            .Where(offer => offer.FinanceRequest.CustomerId == customerId)
+            .OrderByDescending(offer => offer.CreatedAtUtc)
+            .Select(offer => new
+            {
+                offer.Id,
+                offer.FinanceRequestId,
+                offer.FinanceRequest.FinanceNeed,
+                CompanyName = offer.FinanceCompany.Name,
+                offer.PrincipalLkr,
+                offer.AnnualInterestRate,
+                offer.DurationMonths,
+                offer.UpfrontFeeLkr,
+                offer.MonthlyPaymentLkr,
+                offer.FinalPaymentLkr,
+                offer.TotalPaymentLkr,
+                offer.CreatedAtUtc
+            })
+            .ToListAsync(cancellationToken);
+
+        return Results.Ok(offers);
     }
 }
