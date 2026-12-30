@@ -1,0 +1,100 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../data/finance_request_api.dart';
+
+class CustomerFinanceOffersScreen extends StatefulWidget {
+  const CustomerFinanceOffersScreen({super.key});
+
+  @override
+  State<CustomerFinanceOffersScreen> createState() =>
+      _CustomerFinanceOffersScreenState();
+}
+
+class _CustomerFinanceOffersScreenState
+    extends State<CustomerFinanceOffersScreen> {
+  final _api = const FinanceRequestApi();
+  late Future<List<Map<String, dynamic>>> _offers;
+
+  @override
+  void initState() {
+    super.initState();
+    _offers = _api.getMyOffers();
+  }
+
+  void _refresh() {
+    final future = _api.getMyOffers();
+    setState(() {
+      _offers = future;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('My finance offers'),
+        actions: [
+          IconButton(
+            onPressed: _refresh,
+            tooltip: 'Refresh',
+            icon: const Icon(Icons.refresh),
+          ),
+        ],
+      ),
+      body: FutureBuilder<List<Map<String, dynamic>>>(
+        future: _offers,
+        builder: (context, snapshot) {
+          if (snapshot.connectionState == ConnectionState.waiting) {
+            return const Center(child: CircularProgressIndicator());
+          }
+
+          if (snapshot.hasError) {
+            return Center(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Text('Could not load finance offers.'),
+                  TextButton(
+                    onPressed: _refresh,
+                    child: const Text('Try again'),
+                  ),
+                ],
+              ),
+            );
+          }
+
+          final offers = snapshot.data ?? [];
+
+          if (offers.isEmpty) {
+            return const Center(child: Text('No finance offers yet.'));
+          }
+
+          return ListView.builder(
+            padding: const EdgeInsets.all(16),
+            itemCount: offers.length,
+            itemBuilder: (context, index) {
+              final offer = offers[index];
+
+              return Card(
+                child: ListTile(
+                  title: Text(offer['companyName']?.toString() ?? ''),
+                  subtitle: Text(
+                    '${offer['financeNeed']}\n'
+                    'Principal: LKR ${offer['principalLkr']}\n'
+                    'Annual rate: ${offer['annualInterestRate']}%\n'
+                    'Duration: ${offer['durationMonths']} months\n'
+                    'Monthly: LKR ${offer['monthlyPaymentLkr']}\n'
+                    'Final: LKR ${offer['finalPaymentLkr']}\n'
+                    'Upfront fee: LKR ${offer['upfrontFeeLkr']}\n'
+                    'Total: LKR ${offer['totalPaymentLkr']}',
+                  ),
+                  isThreeLine: true,
+                ),
+              );
+            },
+          );
+        },
+      ),
+    );
+  }
+}
