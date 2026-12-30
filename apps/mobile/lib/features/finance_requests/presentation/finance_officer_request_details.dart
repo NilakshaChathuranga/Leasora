@@ -185,6 +185,20 @@ class _FinanceOfficerRequestDetailsState
   }
 
   Widget _buildForm(BuildContext context, Map<String, dynamic> request) {
+    final offerStatus = request['offerStatus'];
+    final statusLabel = switch (offerStatus) {
+      0 || 'Pending' => 'Pending',
+      1 || 'Accepted' => 'Accepted',
+      2 || 'Rejected' => 'Rejected',
+      3 || 'Superseded' => 'Superseded',
+      _ => 'Unknown',
+    };
+    final requestStatus = request['status'];
+    final isOpen =
+        requestStatus == 0 ||
+        requestStatus == 1 ||
+        requestStatus == 'Submitted' ||
+        requestStatus == 'UnderReview';
     return Scaffold(
       appBar: AppBar(title: const Text('Request details')),
       body: Form(
@@ -203,60 +217,74 @@ class _FinanceOfficerRequestDetailsState
               'Preferred monthly payment: LKR ${request['monthlyPaymentLkr']}',
             ),
             const SizedBox(height: 24),
-            Text('Create offer', style: Theme.of(context).textTheme.titleLarge),
-            const Text(
-              'Monthly payments are calculated by the server using a fixed annual rate.',
-            ),
-            const SizedBox(height: 16),
-            TextFormField(
-              controller: _rate,
-              keyboardType: const TextInputType.numberWithOptions(
-                decimal: true,
-              ),
-              decoration: const InputDecoration(
-                labelText: 'Annual interest rate (%)',
-              ),
-              validator: (v) => _decimal(
-                v,
-                (request['limits']['maxAnnualInterestRate'] as num).toDouble(),
-                4,
-              ),
-            ),
-            TextFormField(
-              controller: _months,
-              keyboardType: TextInputType.number,
-              decoration: const InputDecoration(labelText: 'Duration (months)'),
-              validator: (v) {
-                final n = int.tryParse(v?.trim() ?? '');
-                return n == null ||
-                        n < 1 ||
-                        n > (request['limits']['maxDurationMonths'] as num)
-                    ? 'Enter a duration within the permitted limit.'
-                    : null;
-              },
-            ),
-            TextFormField(
-              controller: _fee,
-              keyboardType: const TextInputType.numberWithOptions(
-                decimal: true,
-              ),
-              decoration: const InputDecoration(labelText: 'Upfront fee (LKR)'),
-              validator: (v) => _decimal(
-                v,
-                (request['limits']['maxUpfrontFeeLkr'] as num).toDouble(),
-                2,
-              ),
-            ),
-            if (_error != null)
+            if (offerStatus != null)
+              Text('Your offer status: $statusLabel')
+            else if (!isOpen)
+              const Text('This request is closed.')
+            else ...[
               Text(
-                _error!,
-                style: TextStyle(color: Theme.of(context).colorScheme.error),
+                'Create offer',
+                style: Theme.of(context).textTheme.titleLarge,
               ),
-            const SizedBox(height: 20),
-            FilledButton(
-              onPressed: _submitting ? null : _submit,
-              child: Text(_submitting ? 'Creating…' : 'Create offer'),
-            ),
+              const Text(
+                'Monthly payments are calculated by the server using a fixed annual rate.',
+              ),
+              const SizedBox(height: 16),
+              TextFormField(
+                controller: _rate,
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                ),
+                decoration: const InputDecoration(
+                  labelText: 'Annual interest rate (%)',
+                ),
+                validator: (v) => _decimal(
+                  v,
+                  (request['limits']['maxAnnualInterestRate'] as num)
+                      .toDouble(),
+                  4,
+                ),
+              ),
+              TextFormField(
+                controller: _months,
+                keyboardType: TextInputType.number,
+                decoration: const InputDecoration(
+                  labelText: 'Duration (months)',
+                ),
+                validator: (v) {
+                  final n = int.tryParse(v?.trim() ?? '');
+                  return n == null ||
+                          n < 1 ||
+                          n > (request['limits']['maxDurationMonths'] as num)
+                      ? 'Enter a duration within the permitted limit.'
+                      : null;
+                },
+              ),
+              TextFormField(
+                controller: _fee,
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                ),
+                decoration: const InputDecoration(
+                  labelText: 'Upfront fee (LKR)',
+                ),
+                validator: (v) => _decimal(
+                  v,
+                  (request['limits']['maxUpfrontFeeLkr'] as num).toDouble(),
+                  2,
+                ),
+              ),
+              if (_error != null)
+                Text(
+                  _error!,
+                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+                ),
+              const SizedBox(height: 20),
+              FilledButton(
+                onPressed: _submitting ? null : _submit,
+                child: Text(_submitting ? 'Creating…' : 'Create offer'),
+              ),
+            ],
           ],
         ),
       ),

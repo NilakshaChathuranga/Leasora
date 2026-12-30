@@ -97,4 +97,33 @@ class FinanceRequestApi {
     final data = jsonDecode(response.body) as List<dynamic>;
     return data.cast<Map<String, dynamic>>();
   }
+
+  Future<void> respondToOffer(String id, {required bool accept}) async {
+    final token = await _storage.read(key: 'customer_access_token');
+    if (token == null || token.isEmpty) {
+      throw Exception('Please sign in again.');
+    }
+    final action = accept ? 'accept' : 'reject';
+    final response = await http
+        .post(
+          Uri.parse(
+            '${ApiConfig.baseUrl}/api/customer/finance-offers/${Uri.encodeComponent(id)}/$action',
+          ),
+          headers: {'Authorization': 'Bearer $token'},
+        )
+        .timeout(const Duration(seconds: 20));
+    if (response.statusCode == 401 || response.statusCode == 403) {
+      throw Exception('Please sign in again.');
+    }
+    if (response.statusCode == 409 || response.statusCode == 404) {
+      throw Exception(
+        'This offer is no longer available. Refresh and try again.',
+      );
+    }
+    if (response.statusCode != 200) {
+      throw Exception(
+        'Could not update the offer. Please refresh before retrying.',
+      );
+    }
+  }
 }

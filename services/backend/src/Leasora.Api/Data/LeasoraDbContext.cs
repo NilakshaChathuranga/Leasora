@@ -35,6 +35,8 @@ public class LeasoraDbContext : IdentityDbContext<ApplicationUser>
         builder.Entity<FinanceOffer>(offer =>
         {
             offer.HasIndex(x => new { x.FinanceRequestId, x.FinanceCompanyId }).IsUnique();
+            offer.Property(x => x.Status).IsConcurrencyToken();
+            offer.HasIndex(x => x.FinanceRequestId).IsUnique().HasFilter("\"Status\" = 1");
             offer.Property(x => x.PrincipalLkr).HasPrecision(18, 2);
             offer.Property(x => x.AnnualInterestRate).HasPrecision(7, 4);
             offer.Property(x => x.UpfrontFeeLkr).HasPrecision(18, 2);

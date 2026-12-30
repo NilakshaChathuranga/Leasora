@@ -24,6 +24,15 @@ public static class FinanceOfferEndpoints
     .RequireAuthorization(policy =>
         policy.RequireRole(ApplicationRoles.Customer))
     .WithTags("Finance Offers");
+        var customerOffers = endpoints.MapGroup("/api/customer/finance-offers")
+            .RequireAuthorization(policy => policy.RequireRole(ApplicationRoles.Customer))
+            .WithTags("Finance Offers");
+        customerOffers.MapPost("/{id:guid}/accept",
+            (Guid id, ClaimsPrincipal user, LeasoraDbContext db, CancellationToken ct) =>
+                RespondAsync(id, FinanceOfferStatus.Accepted, user, db, ct));
+        customerOffers.MapPost("/{id:guid}/reject",
+            (Guid id, ClaimsPrincipal user, LeasoraDbContext db, CancellationToken ct) =>
+                RespondAsync(id, FinanceOfferStatus.Rejected, user, db, ct));
         return endpoints;
     }
 
@@ -40,15 +49,26 @@ public static class FinanceOfferEndpoints
     {
         var officerId = OfficerId(user);
         if (string.IsNullOrWhiteSpace(officerId)) return Results.Unauthorized();
-        if (!await db.FinanceOfficerProfiles.AnyAsync(p => p.UserId == officerId &&
-            p.VerificationStatus == OfficerVerificationStatus.Approved, cancellationToken))
+        var profile = await db.FinanceOfficerProfiles.AsNoTracking().SingleOrDefaultAsync(
+            p => p.UserId == officerId && p.VerificationStatus == OfficerVerificationStatus.Approved,
+            cancellationToken);
+        if (profile is null)
             return Results.Forbid();
 
         var detail = await EligibleRequests(db, officerId).AsNoTracking()
             .Where(r => r.Id == id)
             .Select(r => new { r.Id, r.FinanceNeed, r.Location, r.AmountLkr, r.MonthlyPaymentLkr, r.Status, r.CreatedAtUtc })
             .SingleOrDefaultAsync(cancellationToken);
-        return detail is null ? Results.NotFound() : Results.Ok(detail);
+        if (detail is null) return Results.NotFound();
+        var offerStatus = await db.FinanceOffers.AsNoTracking()
+            .Where(o => o.FinanceRequestId == id && o.FinanceCompanyId == profile.FinanceCompanyId)
+            .Select(o => (FinanceOfferStatus?)o.Status)
+            .SingleOrDefaultAsync(cancellationToken);
+        return Results.Ok(new
+        {
+            detail.Id, detail.FinanceNeed, detail.Location, detail.AmountLkr,
+            detail.MonthlyPaymentLkr, detail.Status, detail.CreatedAtUtc, OfferStatus = offerStatus
+        });
     }
 
     private static async Task<IResult> CreateAsync(Guid id, CreateFinanceOffer input,
@@ -74,6 +94,10 @@ public static class FinanceOfferEndpoints
             .SingleOrDefaultAsync(p => p.UserId == officerId &&
                 p.VerificationStatus == OfficerVerificationStatus.Approved, cancellationToken);
         if (profile is null) return Results.Forbid();
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        await db.FinanceRequests
+            .FromSqlInterpolated($"""SELECT * FROM "FinanceRequests" WHERE "Id" = {id} FOR UPDATE""")
+            .AsNoTracking().ToListAsync(cancellationToken);
         var request = await EligibleRequests(db, officerId).AsNoTracking()
             .SingleOrDefaultAsync(r => r.Id == id, cancellationToken);
         if (request is null) return Results.NotFound();
@@ -114,6 +138,7 @@ public static class FinanceOfferEndpoints
         {
             return Results.Conflict(new { message = "Your company has already submitted an offer." });
         }
+        await transaction.CommitAsync(cancellationToken);
         return Results.Json(new
         {
             offer.Id,
@@ -157,10 +182,70 @@ public static class FinanceOfferEndpoints
                 offer.MonthlyPaymentLkr,
                 offer.FinalPaymentLkr,
                 offer.TotalPaymentLkr,
+                offer.Status,
+                offer.RespondedAtUtc,
                 offer.CreatedAtUtc
             })
             .ToListAsync(cancellationToken);
 
         return Results.Ok(offers);
+    }
+
+    private static async Task<IResult> RespondAsync(
+        Guid id, FinanceOfferStatus decision, ClaimsPrincipal user,
+        LeasoraDbContext db, CancellationToken cancellationToken)
+    {
+        var customerId = user.FindFirstValue(ClaimTypes.NameIdentifier)
+            ?? user.FindFirstValue(JwtRegisteredClaimNames.Sub);
+        if (string.IsNullOrWhiteSpace(customerId)) return Results.Unauthorized();
+
+        // Serialize decisions for the same request across concurrent API instances.
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        var requestId = await db.FinanceOffers.AsNoTracking()
+            .Where(o => o.Id == id && o.FinanceRequest.CustomerId == customerId)
+            .Select(o => (Guid?)o.FinanceRequestId)
+            .SingleOrDefaultAsync(cancellationToken);
+        if (requestId is null) return Results.NotFound();
+
+        var requests = await db.FinanceRequests
+            .FromSqlInterpolated($"""SELECT * FROM "FinanceRequests" WHERE "Id" = {requestId.Value} AND "CustomerId" = {customerId} FOR UPDATE""")
+            .ToListAsync(cancellationToken);
+        var request = requests.SingleOrDefault();
+        if (request is null) return Results.NotFound();
+        var offer = await db.FinanceOffers.SingleOrDefaultAsync(
+            o => o.Id == id && o.FinanceRequestId == request.Id, cancellationToken);
+        if (offer is null) return Results.NotFound();
+        if (offer.Status != FinanceOfferStatus.Pending ||
+            (request.Status != FinanceRequestStatus.Submitted && request.Status != FinanceRequestStatus.UnderReview))
+            return Results.Conflict(new { message = "This offer or request is no longer open." });
+
+        var now = DateTimeOffset.UtcNow;
+        offer.Status = decision;
+        offer.RespondedAtUtc = now;
+        if (decision == FinanceOfferStatus.Accepted)
+        {
+            request.Status = FinanceRequestStatus.Closed;
+            var others = await db.FinanceOffers.Where(o => o.FinanceRequestId == request.Id &&
+                o.Id != id && o.Status == FinanceOfferStatus.Pending).ToListAsync(cancellationToken);
+            foreach (var other in others)
+            {
+                other.Status = FinanceOfferStatus.Superseded;
+                other.RespondedAtUtc = now;
+            }
+        }
+        try
+        {
+            await db.SaveChangesAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            return Results.Conflict(new { message = "This offer has already changed. Refresh and try again." });
+        }
+        catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
+        {
+            return Results.Conflict(new { message = "An offer has already been accepted for this request." });
+        }
+        return Results.Ok(new { offer.Id, offer.Status, offer.RespondedAtUtc });
     }
 }
