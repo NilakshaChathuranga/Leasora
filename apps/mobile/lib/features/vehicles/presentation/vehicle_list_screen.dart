@@ -5,7 +5,16 @@ import '../data/vehicle_api.dart';
 import '../data/vehicle_listing.dart';
 
 class VehicleListScreen extends StatefulWidget {
-  const VehicleListScreen({super.key});
+  const VehicleListScreen({
+    super.key,
+    this.initialQuery = '',
+    this.header,
+    this.loadVehicles,
+  });
+
+  final String initialQuery;
+  final Widget? header;
+  final Future<List<VehicleListing>> Function()? loadVehicles;
 
   @override
   State<VehicleListScreen> createState() => _VehicleListScreenState();
@@ -21,11 +30,11 @@ class _VehicleListScreenState extends State<VehicleListScreen> {
   String? _loadError;
   final Set<String> _savedVehicles = {};
 
-  static const _types = ['All', 'SUV', 'Sedan', 'Hatchback', 'Van'];
-
   @override
   void initState() {
     super.initState();
+    _searchQuery = widget.initialQuery.trim();
+    _searchController.text = _searchQuery;
     _loadVehicles();
   }
 
@@ -35,7 +44,8 @@ class _VehicleListScreenState extends State<VehicleListScreen> {
       _loadError = null;
     });
     try {
-      final vehicles = await _api.getVehicles();
+      final vehicles =
+          await (widget.loadVehicles?.call() ?? _api.getVehicles());
       if (!mounted) return;
       setState(() {
         _vehicles = vehicles;
@@ -44,7 +54,7 @@ class _VehicleListScreenState extends State<VehicleListScreen> {
     } catch (error) {
       if (!mounted) return;
       setState(() {
-        _loadError = error.toString().replaceFirst('Exception: ', '');
+        _loadError = 'Could not load vehicles.';
         _loading = false;
       });
     }
@@ -91,19 +101,31 @@ class _VehicleListScreenState extends State<VehicleListScreen> {
           vehicle.location.toLowerCase().contains(query);
       return matchesType && matchesSearch;
     }).toList();
+    final types = [
+      'All',
+      ..._vehicles
+          .map((vehicle) => vehicle.type)
+          .toSet()
+          .where((type) => type != 'All'),
+    ];
 
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
+    final header = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          'Find your next vehicle',
-          style: Theme.of(context).textTheme.headlineMedium,
-        ),
-        const SizedBox(height: 6),
-        const Text(
-          'Explore vehicles and find a finance option that suits you.',
-        ),
-        const SizedBox(height: 18),
+        if (widget.header != null) ...[
+          widget.header!,
+          const SizedBox(height: 20),
+        ] else ...[
+          Text(
+            'Find your next vehicle',
+            style: Theme.of(context).textTheme.headlineMedium,
+          ),
+          const SizedBox(height: 6),
+          const Text(
+            'Explore vehicles and find a finance option that suits you.',
+          ),
+          const SizedBox(height: 18),
+        ],
         TextField(
           controller: _searchController,
           onChanged: (value) => setState(() => _searchQuery = value.trim()),
@@ -128,7 +150,7 @@ class _VehicleListScreenState extends State<VehicleListScreen> {
           scrollDirection: Axis.horizontal,
           child: Row(
             children: [
-              for (final type in _types) ...[
+              for (final type in types) ...[
                 ChoiceChip(
                   label: Text(type),
                   selected: _selectedType == type,
@@ -145,45 +167,52 @@ class _VehicleListScreenState extends State<VehicleListScreen> {
           style: Theme.of(context).textTheme.titleMedium,
         ),
         const SizedBox(height: 8),
-        if (vehicles.isEmpty)
-          const Padding(
-            padding: EdgeInsets.symmetric(vertical: 44),
+      ],
+    );
+    return ListView.builder(
+      padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
+      itemCount: vehicles.isEmpty ? 2 : vehicles.length + 1,
+      itemBuilder: (context, index) {
+        if (index == 0) return header;
+        if (vehicles.isEmpty) {
+          return Padding(
+            padding: const EdgeInsets.symmetric(vertical: 44),
             child: Column(
               children: [
-                Icon(Icons.search_off_rounded, size: 40),
-                SizedBox(height: 12),
-                Text('No vehicles match your search.'),
+                const Icon(Icons.search_off_rounded, size: 40),
+                const SizedBox(height: 12),
+                Text(
+                  _vehicles.isEmpty
+                      ? 'No vehicles available right now.'
+                      : 'No vehicles match your search.',
+                ),
               ],
             ),
-          )
-        else
-          for (final vehicle in vehicles)
-            _VehicleCard(
-              vehicle: vehicle,
-              isSaved: _savedVehicles.contains(vehicle.name),
-              onSave: () => setState(() {
-                if (!_savedVehicles.add(vehicle.name)) {
-                  _savedVehicles.remove(vehicle.name);
-                }
-              }),
-              onTap: () => Navigator.of(context).push(
-                MaterialPageRoute<void>(
-                  builder: (_) => VehicleDetailsScreen(vehicle: vehicle),
-                ),
-              ),
+          );
+        }
+        final vehicle = vehicles[index - 1];
+        return VehicleCard(
+          vehicle: vehicle,
+          isSaved: _savedVehicles.contains(vehicle.id),
+          onSave: widget.header != null ? null : () => setState(() {
+            if (!_savedVehicles.add(vehicle.id)) {
+              _savedVehicles.remove(vehicle.id);
+            }
+          }),
+          onTap: () => Navigator.of(context).push(
+            MaterialPageRoute<void>(
+              builder: (_) => VehicleDetailsScreen(vehicle: vehicle),
             ),
-        const SizedBox(height: 8),
-        const Text(
-          'Listings are supplied by the Leasora API.',
-          textAlign: TextAlign.center,
-        ),
-      ],
+          ),
+        );
+      },
     );
   }
 }
 
-class _VehicleCard extends StatelessWidget {
-  const _VehicleCard({
+class VehicleCard extends StatelessWidget {
+  const VehicleCard({
+    super.key,
     required this.vehicle,
     required this.isSaved,
     required this.onSave,
@@ -192,7 +221,7 @@ class _VehicleCard extends StatelessWidget {
 
   final VehicleListing vehicle;
   final bool isSaved;
-  final VoidCallback onSave;
+  final VoidCallback? onSave;
   final VoidCallback onTap;
 
   @override
@@ -223,19 +252,20 @@ class _VehicleCard extends StatelessWidget {
                       color: Theme.of(context).colorScheme.primary,
                     ),
                   ),
-                  Positioned(
-                    top: 8,
-                    right: 8,
-                    child: IconButton.filledTonal(
-                      tooltip: isSaved
-                          ? 'Remove saved vehicle'
-                          : 'Save vehicle',
-                      onPressed: onSave,
-                      icon: Icon(
-                        isSaved ? Icons.favorite : Icons.favorite_border,
+                  if (onSave != null)
+                    Positioned(
+                      top: 8,
+                      right: 8,
+                      child: IconButton.filledTonal(
+                        tooltip: isSaved
+                            ? 'Remove saved vehicle'
+                            : 'Save vehicle',
+                        onPressed: onSave,
+                        icon: Icon(
+                          isSaved ? Icons.favorite : Icons.favorite_border,
+                        ),
                       ),
                     ),
-                  ),
                   Positioned(
                     left: 10,
                     bottom: 10,
@@ -332,8 +362,13 @@ class VehicleDetailsScreen extends StatelessWidget {
           FilledButton.icon(
             onPressed: () => Navigator.of(context).push(
               MaterialPageRoute<void>(
-                builder: (_) => FinanceRequestForm(
-                  initialNeed: '${vehicle.year} ${vehicle.name}',
+                builder: (_) => Scaffold(
+                  appBar: AppBar(title: const Text('Request finance')),
+                  body: SafeArea(
+                    child: FinanceRequestForm(
+                      initialNeed: '${vehicle.year} ${vehicle.name}',
+                    ),
+                  ),
                 ),
               ),
             ),

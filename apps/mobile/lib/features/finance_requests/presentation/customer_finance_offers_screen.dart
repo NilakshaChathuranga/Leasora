@@ -3,7 +3,14 @@ import 'package:material_ui/material_ui.dart';
 import '../data/finance_request_api.dart';
 
 class CustomerFinanceOffersScreen extends StatefulWidget {
-  const CustomerFinanceOffersScreen({super.key});
+  const CustomerFinanceOffersScreen({
+    super.key,
+    this.embedded = false,
+    this.loadOffers,
+  });
+
+  final bool embedded;
+  final Future<List<Map<String, dynamic>>> Function()? loadOffers;
 
   @override
   State<CustomerFinanceOffersScreen> createState() =>
@@ -18,11 +25,14 @@ class _CustomerFinanceOffersScreenState
   @override
   void initState() {
     super.initState();
-    _offers = _api.getMyOffers();
+    _offers = _load();
   }
 
+  Future<List<Map<String, dynamic>>> _load() =>
+      widget.loadOffers?.call() ?? _api.getMyOffers();
+
   void _refresh() {
-    final future = _api.getMyOffers();
+    final future = _load();
     setState(() {
       _offers = future;
     });
@@ -83,9 +93,8 @@ class _CustomerFinanceOffersScreenState
       final message = safeMessages.contains(error.toString())
           ? error.toString().substring('Exception: '.length)
           : 'Could not update the offer. Refresh before retrying.';
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(message)),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(message)));
     } finally {
       if (mounted) setState(() => _busy.remove(id));
     }
@@ -94,98 +103,114 @@ class _CustomerFinanceOffersScreenState
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('My finance offers'),
-        actions: [
-          IconButton(
-            onPressed: _refresh,
-            tooltip: 'Refresh',
-            icon: const Icon(Icons.refresh),
-          ),
+      appBar: widget.embedded
+          ? null
+          : AppBar(
+              title: const Text('My finance offers'),
+              actions: [
+                IconButton(
+                  onPressed: _refresh,
+                  tooltip: 'Refresh',
+                  icon: const Icon(Icons.refresh),
+                ),
+              ],
+            ),
+      body: Column(
+        children: [
+          if (widget.embedded)
+            Align(
+              alignment: Alignment.centerRight,
+              child: IconButton(
+                onPressed: _refresh,
+                tooltip: 'Refresh offers',
+                icon: const Icon(Icons.refresh),
+              ),
+            ),
+          Expanded(child: _offerList()),
         ],
       ),
-      body: FutureBuilder<List<Map<String, dynamic>>>(
-        future: _offers,
-        builder: (context, snapshot) {
-          if (snapshot.connectionState == ConnectionState.waiting) {
-            return const Center(child: CircularProgressIndicator());
-          }
+    );
+  }
 
-          if (snapshot.hasError) {
-            return Center(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Text('Could not load finance offers.'),
-                  TextButton(
-                    onPressed: _refresh,
-                    child: const Text('Try again'),
-                  ),
-                ],
+  Widget _offerList() {
+    return FutureBuilder<List<Map<String, dynamic>>>(
+      future: _offers,
+      builder: (context, snapshot) {
+        if (snapshot.connectionState == ConnectionState.waiting) {
+          return const Center(child: CircularProgressIndicator());
+        }
+
+        if (snapshot.hasError) {
+          return Center(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Text('Could not load finance offers.'),
+                TextButton(onPressed: _refresh, child: const Text('Try again')),
+              ],
+            ),
+          );
+        }
+
+        final offers = snapshot.data ?? [];
+
+        if (offers.isEmpty) {
+          return const Center(child: Text('No finance offers yet.'));
+        }
+
+        return ListView.builder(
+          padding: const EdgeInsets.all(16),
+          itemCount: offers.length,
+          itemBuilder: (context, index) {
+            final offer = offers[index];
+            final status = _status(offer['status']);
+
+            return Card(
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      offer['companyName']?.toString() ?? '',
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
+                    Text(
+                      '${offer['financeNeed']}\n'
+                      'Principal: LKR ${offer['principalLkr']}\n'
+                      'Annual rate: ${offer['annualInterestRate']}%\n'
+                      'Duration: ${offer['durationMonths']} months\n'
+                      'Monthly: LKR ${offer['monthlyPaymentLkr']}\n'
+                      'Final: LKR ${offer['finalPaymentLkr']}\n'
+                      'Upfront fee: LKR ${offer['upfrontFeeLkr']}\n'
+                      'Total: LKR ${offer['totalPaymentLkr']}\n'
+                      'Status: $status',
+                    ),
+                    if (status == 'Pending')
+                      Wrap(
+                        spacing: 8,
+                        children: [
+                          TextButton(
+                            onPressed: _busy.contains(offer['id']?.toString())
+                                ? null
+                                : () => _respond(offer, false),
+                            child: const Text('Reject'),
+                          ),
+                          FilledButton(
+                            onPressed: _busy.contains(offer['id']?.toString())
+                                ? null
+                                : () => _respond(offer, true),
+                            child: const Text('Accept'),
+                          ),
+                        ],
+                      ),
+                  ],
+                ),
               ),
             );
-          }
-
-          final offers = snapshot.data ?? [];
-
-          if (offers.isEmpty) {
-            return const Center(child: Text('No finance offers yet.'));
-          }
-
-          return ListView.builder(
-            padding: const EdgeInsets.all(16),
-            itemCount: offers.length,
-            itemBuilder: (context, index) {
-              final offer = offers[index];
-              final status = _status(offer['status']);
-
-              return Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        offer['companyName']?.toString() ?? '',
-                        style: Theme.of(context).textTheme.titleMedium,
-                      ),
-                      Text(
-                        '${offer['financeNeed']}\n'
-                        'Principal: LKR ${offer['principalLkr']}\n'
-                        'Annual rate: ${offer['annualInterestRate']}%\n'
-                        'Duration: ${offer['durationMonths']} months\n'
-                        'Monthly: LKR ${offer['monthlyPaymentLkr']}\n'
-                        'Final: LKR ${offer['finalPaymentLkr']}\n'
-                        'Upfront fee: LKR ${offer['upfrontFeeLkr']}\n'
-                        'Total: LKR ${offer['totalPaymentLkr']}\n'
-                        'Status: $status',
-                      ),
-                      if (status == 'Pending')
-                        Wrap(
-                          spacing: 8,
-                          children: [
-                            TextButton(
-                              onPressed: _busy.contains(offer['id']?.toString())
-                                  ? null
-                                  : () => _respond(offer, false),
-                              child: const Text('Reject'),
-                            ),
-                            FilledButton(
-                              onPressed: _busy.contains(offer['id']?.toString())
-                                  ? null
-                                  : () => _respond(offer, true),
-                              child: const Text('Accept'),
-                            ),
-                          ],
-                        ),
-                    ],
-                  ),
-                ),
-              );
-            },
-          );
-        },
-      ),
+          },
+        );
+      },
     );
   }
 }
