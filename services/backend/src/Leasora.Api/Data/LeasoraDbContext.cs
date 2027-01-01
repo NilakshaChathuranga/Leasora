@@ -18,6 +18,7 @@ public class LeasoraDbContext : IdentityDbContext<ApplicationUser>
     public DbSet<FinanceOfficerProfile> FinanceOfficerProfiles
         => Set<FinanceOfficerProfile>();
     public DbSet<Vehicle> Vehicles => Set<Vehicle>();
+    public DbSet<SavedVehicle> SavedVehicles => Set<SavedVehicle>();
     public DbSet<FinanceOffer> FinanceOffers => Set<FinanceOffer>();
     public DbSet<FinanceRequest> FinanceRequests => Set<FinanceRequest>();
     // Provides access to the provinces stored in the database.
@@ -32,6 +33,20 @@ public class LeasoraDbContext : IdentityDbContext<ApplicationUser>
     protected override void OnModelCreating(ModelBuilder builder)
     {
         base.OnModelCreating(builder);
+        builder.Entity<SavedVehicle>(saved =>
+        {
+            saved.HasKey(x => new { x.CustomerId, x.VehicleId });
+
+            saved.HasOne(x => x.Customer)
+                .WithMany()
+                .HasForeignKey(x => x.CustomerId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            saved.HasOne(x => x.Vehicle)
+                .WithMany()
+                .HasForeignKey(x => x.VehicleId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
         builder.Entity<FinanceOffer>(offer =>
         {
             offer.HasIndex(x => new { x.FinanceRequestId, x.FinanceCompanyId }).IsUnique();

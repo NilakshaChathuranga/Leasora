@@ -10,8 +10,10 @@ class CustomerHomeScreen extends StatelessWidget {
     this.loadVehicles,
     this.savedIds,
     this.onSavedChanged,
+    this.savesEnabled = true,
   });
 
+  final bool savesEnabled;
   final String name;
   final Future<List<VehicleListing>> Function()? loadVehicles;
   final Set<String>? savedIds;
@@ -22,6 +24,7 @@ class CustomerHomeScreen extends StatelessWidget {
     final theme = Theme.of(context);
     return VehicleListScreen(
       loadVehicles: loadVehicles,
+      savesEnabled: savesEnabled,
       savedIds: savedIds,
       onSavedChanged: onSavedChanged,
       header: Column(

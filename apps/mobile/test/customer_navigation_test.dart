@@ -1,3 +1,4 @@
+import 'package:leasora/features/vehicles/data/saved_vehicle_api.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:leasora/features/shell/presentation/app_shell.dart';
 import 'package:material_ui/material_ui.dart';
@@ -14,6 +15,7 @@ void main() {
             'roles': ['Customer'],
           },
           onSignOut: () async {},
+          savedApi: _FakeSavedVehicleApi(),
           loadVehicles: () async => [],
           loadOffers: () async => [],
         ),
@@ -32,4 +34,9 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Private messages'), findsOneWidget);
   });
+}
+
+class _FakeSavedVehicleApi extends SavedVehicleApi {
+  @override
+  Future<Set<String>> getIds() async => {};
 }

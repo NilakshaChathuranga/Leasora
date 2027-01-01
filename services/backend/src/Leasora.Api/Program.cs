@@ -130,6 +130,7 @@ app.MapAuthEndpoints();
 app.MapVehicleEndpoints();
 app.MapFinanceRequestEndpoints();
 app.MapFinanceOfferEndpoints();
+app.MapSavedVehicleEndpoints();
 
 app.Run();
 
