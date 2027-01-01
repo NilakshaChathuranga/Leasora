@@ -7,6 +7,7 @@ import '../../applications/presentation/application_tracker_screen.dart';
 import '../../finance_requests/presentation/customer_finance_offers_screen.dart';
 import 'customer_home_screen.dart';
 import '../../vehicles/data/vehicle_listing.dart';
+import '../../vehicles/data/saved_vehicle_api.dart';
 
 class AppShell extends StatefulWidget {
   const AppShell({
@@ -15,10 +16,12 @@ class AppShell extends StatefulWidget {
     required this.onSignOut,
     this.loadVehicles,
     this.loadOffers,
+    this.savedApi,
   });
 
   final Map<String, dynamic> user;
   final Future<void> Function() onSignOut;
+  final SavedVehicleApi? savedApi;
   final Future<List<VehicleListing>> Function()? loadVehicles;
   final Future<List<Map<String, dynamic>>> Function()? loadOffers;
 
@@ -29,11 +32,62 @@ class AppShell extends StatefulWidget {
 class _AppShellState extends State<AppShell> {
   int _selectedIndex = 0;
   final Set<String> _savedVehicles = {};
+  final Set<String> _savingVehicles = {};
+  late final SavedVehicleApi _savedApi;
+  bool _savedLoaded = false;
+  bool _savedLoadFailed = false;
 
-  void _toggleSavedVehicle(String id) {
-    setState(() {
-      if (!_savedVehicles.add(id)) _savedVehicles.remove(id);
-    });
+  @override
+  void initState() {
+    super.initState();
+    _savedApi = widget.savedApi ?? SavedVehicleApi();
+    if (!_isOfficer) _loadSavedVehicles();
+  }
+
+  Future<void> _loadSavedVehicles() async {
+    setState(() => _savedLoadFailed = false);
+    try {
+      final ids = await _savedApi.getIds();
+      if (!mounted) return;
+      setState(() {
+        _savedVehicles
+          ..clear()
+          ..addAll(ids);
+        _savedLoaded = true;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _savedLoadFailed = true);
+    }
+  }
+
+  Future<void> _toggleSavedVehicle(String id) async {
+    if (!_savedLoaded || !_savingVehicles.add(id)) return;
+    final wasSaved = _savedVehicles.contains(id);
+    try {
+      if (wasSaved) {
+        await _savedApi.remove(id);
+      } else {
+        await _savedApi.save(id);
+      }
+      if (!mounted) return;
+      setState(() {
+        if (wasSaved) {
+          _savedVehicles.remove(id);
+        } else {
+          _savedVehicles.add(id);
+        }
+      });
+    } catch (_) {
+      if (mounted) {
+        _showNotice(
+          context,
+          'Could not update saved vehicles. Please try again.',
+        );
+      }
+    } finally {
+      _savingVehicles.remove(id);
+    }
   }
 
   bool get _isOfficer {
@@ -141,12 +195,25 @@ class _AppShellState extends State<AppShell> {
   Widget _home() {
     if (!_isOfficer) {
       final fullName = widget.user['fullName']?.toString().trim() ?? '';
-      return CustomerHomeScreen(
+      final home = CustomerHomeScreen(
         name: fullName.isEmpty ? '' : fullName.split(RegExp(r'\s+')).first,
         loadVehicles: widget.loadVehicles,
         savedIds: _savedVehicles,
         onSavedChanged: _toggleSavedVehicle,
+        savesEnabled: _savedLoaded,
       );
+      if (_savedLoadFailed) {
+        return Column(
+          children: [
+            TextButton(
+              onPressed: _loadSavedVehicles,
+              child: const Text('Could not load saved vehicles. Retry'),
+            ),
+            Expanded(child: home),
+          ],
+        );
+      }
+      return home;
     }
     final name =
         widget.user['fullName']?.toString().split(' ').first ?? 'there';

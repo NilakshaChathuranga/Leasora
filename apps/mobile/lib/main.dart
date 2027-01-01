@@ -1,7 +1,9 @@
 import 'dart:convert';
 
 import 'package:material_ui/material_ui.dart';
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+
+import 'shared/data/session_store.dart';
+
 import 'package:http/http.dart' as http;
 
 import 'features/shell/presentation/app_shell.dart';
@@ -299,8 +301,7 @@ class _AuthScreenState extends State<AuthScreen> {
 }
 
 class AuthApi {
-  static const _storage = FlutterSecureStorage();
-  static const _tokenKey = 'customer_access_token';
+  final _sessionStore = SessionStore();
 
   Future<void> register({
     required String fullName,
@@ -345,13 +346,13 @@ class AuthApi {
       throw Exception('The server did not return an access token.');
     }
 
-    await _storage.write(key: _tokenKey, value: token);
+    await _sessionStore.saveToken(token);
     return await getProfile() ??
         (throw Exception('Could not load the customer profile.'));
   }
 
   Future<Map<String, dynamic>?> getProfile() async {
-    final token = await _storage.read(key: _tokenKey);
+    final token = await _sessionStore.readToken();
     if (token == null) return null;
 
     final response = await http.get(
@@ -360,7 +361,7 @@ class AuthApi {
     );
 
     if (response.statusCode == 401) {
-      await _storage.delete(key: _tokenKey);
+      await _sessionStore.clearToken();
       return null;
     }
 
@@ -372,7 +373,7 @@ class AuthApi {
   }
 
   Future<void> logout() async {
-    await _storage.delete(key: _tokenKey);
+    await _sessionStore.clearToken();
   }
 
   String _responseError(http.Response response) {

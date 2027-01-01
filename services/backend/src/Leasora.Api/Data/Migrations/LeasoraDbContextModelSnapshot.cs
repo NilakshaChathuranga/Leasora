@@ -332,6 +332,24 @@ namespace Leasora.Api.Data.Migrations
                     b.ToTable("Provinces");
                 });
 
+            modelBuilder.Entity("Leasora.Api.Models.SavedVehicle", b =>
+                {
+                    b.Property<string>("CustomerId")
+                        .HasColumnType("text");
+
+                    b.Property<Guid>("VehicleId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("SavedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("CustomerId", "VehicleId");
+
+                    b.HasIndex("VehicleId");
+
+                    b.ToTable("SavedVehicles");
+                });
+
             modelBuilder.Entity("Leasora.Api.Models.Vehicle", b =>
                 {
                     b.Property<Guid>("Id")
@@ -596,6 +614,25 @@ namespace Leasora.Api.Data.Migrations
                     b.Navigation("District");
 
                     b.Navigation("OfficerProfile");
+                });
+
+            modelBuilder.Entity("Leasora.Api.Models.SavedVehicle", b =>
+                {
+                    b.HasOne("Leasora.Api.Models.ApplicationUser", "Customer")
+                        .WithMany()
+                        .HasForeignKey("CustomerId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Leasora.Api.Models.Vehicle", "Vehicle")
+                        .WithMany()
+                        .HasForeignKey("VehicleId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Customer");
+
+                    b.Navigation("Vehicle");
                 });
 
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityRoleClaim<string>", b =>

@@ -14,8 +14,10 @@ class VehicleListScreen extends StatefulWidget {
     this.loadVehicles,
     this.savedIds,
     this.onSavedChanged,
+    this.savesEnabled = true,
   });
 
+  final bool savesEnabled;
   final String initialQuery;
   final Widget? header;
   final Future<List<VehicleListing>> Function()? loadVehicles;
@@ -293,17 +295,19 @@ class _VehicleListScreenState extends State<VehicleListScreen> {
         return VehicleCard(
           vehicle: vehicle,
           isSaved: (widget.savedIds ?? _savedVehicles).contains(vehicle.id),
-          onSave: () {
-            if (widget.onSavedChanged != null) {
-              widget.onSavedChanged!(vehicle.id);
-            } else {
-              setState(() {
-                if (!_savedVehicles.add(vehicle.id)) {
-                  _savedVehicles.remove(vehicle.id);
-                }
-              });
-            }
-          },
+          onSave: !widget.savesEnabled
+              ? null
+              : () {
+                  if (widget.onSavedChanged != null) {
+                    widget.onSavedChanged!(vehicle.id);
+                  } else {
+                    setState(() {
+                      if (!_savedVehicles.add(vehicle.id)) {
+                        _savedVehicles.remove(vehicle.id);
+                      }
+                    });
+                  }
+                },
           onTap: () => Navigator.of(context).push(
             MaterialPageRoute<void>(
               builder: (_) => VehicleDetailsScreen(vehicle: vehicle),
